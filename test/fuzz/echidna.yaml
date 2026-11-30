@@ -1,0 +1,10 @@
+# echidna . --contract CryticTester --config test/fuzz/echidna.yaml
+testMode: property
+prefix: "property_"
+testLimit: 1000000000000
+timeout: 3600
+seqLen: 100
+shrinkLimit: 5000
+corpusDir: "echidna-corpus"
+cryticArgs: ["--foundry-compile-all"]
+workers: 4

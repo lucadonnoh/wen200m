@@ -12,3 +12,9 @@ docs/
 
 # Dotenv file
 .env
+
+# Fuzzing output (Foundry corpus, Echidna, Medusa)
+corpus/
+crytic-export/
+echidna-corpus/
+test/fuzz/medusa-corpus/
