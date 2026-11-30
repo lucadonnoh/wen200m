@@ -132,11 +132,16 @@ contract MomentPoolSeaportForkTest is Test {
         return false;
     }
 
+    /// Buys a slot `daysOut` days ahead, at a time before the real header the tests prove (the fork
+    /// is 400 blocks after it): a ticket bought after the crossing block is late and can't win.
     function _buy(address who, uint256 daysOut) internal returns (uint256 id) {
+        uint256 forkTime = block.timestamp;
+        vm.warp(FIXTURE_TS - 1 hours);
         uint256 p = pool.price();
         vm.deal(who, who.balance + p);
         vm.prank(who);
         id = pool.buy{value: p}(uint64((block.timestamp + daysOut * 1 days - 1_606_824_023) / 12 + 1));
+        vm.warp(forkTime);
     }
 
     /// A listing: the ticket for `price` ETH to the seller, posted on-chain by the seller.
@@ -263,9 +268,10 @@ contract MomentPoolSeaportForkTest is Test {
         assertEq(WETH.balanceOf(bob), 0);
     }
 
-    /// After finalization the pool's own rule stops a losing ticket from selling, even through an
-    /// order posted before; an unclaimed winner still sells, and its buyer claims the pot.
-    function test_seaport_afterFinalization_onlyUnclaimedWinnersSell() public {
+    /// After finalization no order fills. A loser's listing hits the pool's freeze rule. The
+    /// winner's cheap listing, posted long before the result, would hand a bot the pot for the
+    /// listing price: it's dead too, since only the owner moves a winner, directly.
+    function test_seaport_afterFinalization_noOrderFills() public {
         if (_skipWithoutRpc()) return;
         uint256 win = _buy(alice, 8); // the earliest slot: closest to the (already past) crossing
         uint256 lose = _buy(bob, 40);
@@ -273,8 +279,11 @@ contract MomentPoolSeaportForkTest is Test {
         pool.setApprovalForAll(address(SEAPORT), true);
         vm.prank(bob);
         pool.setApprovalForAll(address(SEAPORT), true);
+        Order memory winOrder = _listing(alice, win, 0.01 ether, 5); // listed cheap, before the result
         Order memory loseOrder = _listing(bob, lose, 0.01 ether, 4);
+        _post(winOrder);
         _post(loseOrder);
+        vm.deal(address(pool), address(pool).balance + 5 ether); // a pot worth stealing
 
         pool.proveCrossing(vm.parseBytes(vm.readFile("test/fixtures/header_26520819.hex")));
         vm.warp(block.timestamp + 24 hours);
@@ -282,18 +291,16 @@ contract MomentPoolSeaportForkTest is Test {
         assertTrue(pool.isWinner(win));
 
         vm.deal(carol, 1 ether);
-        vm.prank(carol);
+        vm.startPrank(carol);
         vm.expectRevert(); // MomentPool.NotTransferable, bubbled up through Seaport
+        SEAPORT.fulfillOrder{value: 0.01 ether}(winOrder, bytes32(0));
+        vm.expectRevert();
         SEAPORT.fulfillOrder{value: 0.01 ether}(loseOrder, bytes32(0));
+        vm.stopPrank();
 
-        Order memory winOrder = _listing(alice, win, 0.05 ether, 5);
-        winOrder.parameters.startTime = block.timestamp;
-        _post(winOrder);
         uint256 pot = address(pool).balance;
-        vm.prank(carol);
-        SEAPORT.fulfillOrder{value: 0.05 ether}(winOrder, bytes32(0));
-        vm.prank(carol);
+        vm.prank(alice);
         pool.claim(win);
-        assertEq(carol.balance, 1 ether - 0.05 ether + pot);
+        assertEq(alice.balance, pot);
     }
 }

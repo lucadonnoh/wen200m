@@ -28,28 +28,40 @@ import {HeaderLib} from "./lib/HeaderLib.sol";
 ///            before `deadline`. `buyLater` buys the shared "not before deadline" ticket.
 ///            The price doubles every `doublingPeriod`, rising smoothly every block, until `capTime`.
 ///            After that it stays at `maxPrice`.
-///         2. Crossing. Anyone submits a header with gasLimit >= threshold. Sales stop. For the next
-///            FINALIZATION_DELAY, anyone can submit an *earlier* qualifying header (earliest wins).
+///         2. Crossing. Anyone submits a header with gasLimit >= threshold, or calls `proveCrossingNow`
+///            in a block whose own gas limit qualifies. Sales stop. Until someone finalizes (allowed
+///            FINALIZATION_DELAY after the first proof), anyone can submit an *earlier* qualifying
+///            header (earliest wins).
 ///         3. Finalized. target = min(crossing time, deadline). If no crossing is proven, the pool
-///            finalizes at deadline + FINALIZATION_DELAY with target = deadline. Finalizing also
+///            finalizes at deadline + NO_PROOF_DELAY with target = deadline. Finalizing also
 ///            finds the winners on-chain: every bought slot is recorded in a two-level bitmap, so the
 ///            closest slot on each side of the target is found in a few dozen storage reads. Winners
 ///            are those slots (one, or two equally close) or, if they are closer, every "not before"
 ///            ticket. Nobody has to submit anything, so no winner can be missed or raced.
-///         4. Claim. Each winning ticket's owner claims pot / winnerCount, right away.
+///         4. Claim. Each winning ticket's owner claims pot / winnerCount, right away. If no ticket
+///            can win (none sold, or every one bought late), seeders take their jackpot back.
 ///
-///         Late tickets: a ticket bought at or after the proven crossing block was bought when the
-///         moment was already known. Anyone can void such tickets until finalization (`voidLate`);
-///         they can't win, and their money stays in the pot.
+///         Late tickets: a ticket bought at or after the crossing block was bought when the moment
+///         was already on chain. It can't win: finalize() skips it, and its money stays in the pot.
+///         `voidLate` takes late slots out of the search beforehand, which only saves finalize() gas.
 ///
 ///         Tickets are plain ERC-721s, so any marketplace can trade them (the site uses Seaport).
 ///         Transfers stop once the result is all but known: from the first proof (or the deadline,
-///         without one) until finalization nothing moves, and after it only unclaimed winners do. So
-///         nobody can sell a ticket that just lost, or a spent one.
+///         without one) until finalization nothing moves. After it, only an unclaimed winner moves,
+///         and only by its owner directly: approvals and marketplace orders made before the result
+///         are dead, so a stale cheap listing of the winner can't be filled. So once the crossing is
+///         proven, nobody can sell a ticket that just lost, or a spent one. The contract can't know
+///         the crossing before someone proves it: between the crossing block and its proof, tickets
+///         still move.
 contract MomentPool is ERC721, ReentrancyGuard {
     // ------------------------------------------------------------------ constants & config
 
     uint64 public constant FINALIZATION_DELAY = 24 hours; // < EIP-2935 window (8191 blocks, ~27h)
+    // Without a proof, finalizing waits until deadline + NO_PROOF_DELAY: past the history window
+    // (8191 blocks: ~27.4h on mainnet today, ~29h on Sepolia with ~6.6% empty slots), and first
+    // proofs are refused from then on, so a late proof never races a finalization without one,
+    // however many slots are empty.
+    uint64 public constant NO_PROOF_DELAY = 30 hours;
     uint256 internal constant LN2_WAD = 693_147_180_559_945_309; // ln(2) * 1e18
     uint256 internal constant MAX_EXP_WAD = 130e18; // below expWad's overflow limit (~135.3e18)
     /// @notice Token ids at or above this are "not before deadline" tickets; below it, ids are slots.
@@ -84,8 +96,9 @@ contract MomentPool is ERC721, ReentrancyGuard {
     uint64 public target; // set at finalization
 
     // Every bought slot, as a two-level bitmap: bit (slot % 256) of word (slot / 256), and a summary
-    // bit (word % 256) of group (word / 256) for every word with at least one slot in it. Slots are
-    // never burned, so bits are only ever set.
+    // bit (word % 256) of group (word / 256) for every word with at least one slot in it. Voiding a
+    // late slot clears its bit, and its word's summary bit with the word's last slot, so a summary
+    // bit is set exactly when its word is non-zero.
     mapping(uint256 word => uint256) internal _slotBits;
     mapping(uint256 group => uint256) internal _wordBits;
 
@@ -95,24 +108,24 @@ contract MomentPool is ERC721, ReentrancyGuard {
     uint64 public winningSlotAbove; // the closest bought slot after the target, if it wins
     bool public belowWins;
     bool public aboveWins;
-    bool public laterWins; // every "not before" ticket wins
+    bool public laterWins; // every "not before" ticket bought before the target wins
+    uint256 public laterCounted; // "not before" tickets bought before the target: ids LATER_BASE + 1 ..= + laterCounted
     uint256 public winnerCount;
     uint256 public payout; // per winning ticket, fixed by the first claim
     mapping(uint256 tokenId => bool) public claimed;
-    mapping(uint256 tokenId => bool) public voided; // bought at or after the crossing: can't win
-    uint256 public laterVoided; // voided "not before" tickets
 
     // ------------------------------------------------------------------ events & errors
 
     event Bought(uint256 indexed tokenId, address indexed buyer, uint64 guess, uint256 price);
     event Seeded(address indexed seeder, uint256 amount);
-    event SeedRefunded(address indexed seeder, uint256 amount);
+    event SeedRefunded(address indexed seeder, address to, uint256 amount);
     event CrossingProven(uint256 indexed blockNumber, uint64 timestamp, uint256 gasLimit, address prover);
     event Finalized(uint64 target, bool reachedBeforeDeadline, uint256 distance, uint256 winnerCount);
     event Claimed(uint256 indexed tokenId, address indexed to, uint256 amount);
     event Voided(uint256 indexed tokenId);
 
     error BadConfig();
+    error NoRecipient();
     error SalesClosed();
     error EmptyBatch();
     error GuessTooSoon();
@@ -123,6 +136,7 @@ contract MomentPool is ERC721, ReentrancyGuard {
     error BelowThreshold();
     error BeforeStart();
     error AfterDeadline();
+    error ProofWindowClosed();
     error NotEarlier();
     error NotFinalizable();
     error NotFinalized();
@@ -143,7 +157,7 @@ contract MomentPool is ERC721, ReentrancyGuard {
         uint64 startTime; // only blocks at/after this count; price doubling is measured from here
         uint64 deadline; // latest allowed guess, which is also the "not before" guess
         uint64 minHorizon; // e.g. 7 days
-        uint64 doublingPeriod; // e.g. 10 days
+        uint64 doublingPeriod; // e.g. 7 days
         uint256 basePrice; // e.g. 0.0005 ether
         uint64 capTime; // e.g. 2027-01-30 00:00 UTC; must be between startTime and deadline
         uint64 genesisTime; // mainnet: 1606824023
@@ -174,8 +188,8 @@ contract MomentPool is ERC721, ReentrancyGuard {
         _firstSlot = (c.startTime - c.genesisTime) / c.slotSeconds;
         _lastSlot = (c.deadline - c.genesisTime + c.slotSeconds - 1) / c.slotSeconds - 1;
         // The winner search reads one summary word per 65,536 slots: keep finalize() far below the
-        // block gas limit (512 groups is ~12 years of 12s slots).
-        if ((_lastSlot >> 16) - (_firstSlot >> 16) > 512) revert BadConfig();
+        // block gas limit. At most 512 groups (~12 years of 12s slots).
+        if ((_lastSlot >> 16) - (_firstSlot >> 16) >= 512) revert BadConfig();
     }
 
     // ------------------------------------------------------------------ 1. buying
@@ -243,8 +257,7 @@ contract MomentPool is ERC721, ReentrancyGuard {
     /// @notice Buys a shared "not before deadline" ticket. It wins if no qualifying block comes
     ///         before the deadline (or, failing that, if it's the guess closest to the deadline).
     function buyLater() external payable nonReentrant returns (uint256 tokenId) {
-        if (!salesOpen()) revert SalesClosed();
-        if (block.timestamp + minHorizon > deadline) revert GuessTooSoon();
+        if (!salesOpen()) revert SalesClosed(); // which also means a guess minHorizon ahead still fits
         uint256 p = price();
         if (msg.value < p) revert Underpaid();
         tokenId = LATER_BASE + ++laterSold;
@@ -254,7 +267,8 @@ contract MomentPool is ERC721, ReentrancyGuard {
         _refund(msg.value - p);
     }
 
-    /// @notice Adds a jackpot to the pot. Refundable only if no tickets are ever sold.
+    /// @notice Adds a jackpot to the pot. Refunded only if no ticket can win (none sold, or every
+    ///         one bought late).
     function seed() external payable {
         if (finalized) revert AlreadyFinalized();
         seedOf[msg.sender] += msg.value;
@@ -305,36 +319,71 @@ contract MomentPool is ERC721, ReentrancyGuard {
     function proveCrossing(bytes calldata header) external {
         if (finalized) revert AlreadyFinalized();
         HeaderLib.Header memory h = HeaderLib.verify(header);
-        if (h.gasLimit < threshold) revert BelowThreshold();
-        if (h.timestamp < startTime) revert BeforeStart();
-        // At or after the deadline the target is the deadline anyway; such a proof would only delay finalizing.
-        if (h.timestamp >= deadline) revert AfterDeadline();
-        if (crossingTime == 0) {
-            finalizeAt = uint64(block.timestamp) + FINALIZATION_DELAY;
-        } else if (h.timestamp >= crossingTime) {
-            revert NotEarlier();
-        }
-        crossingTime = uint64(h.timestamp);
-        crossingBlock = uint64(h.number);
-        emit CrossingProven(h.number, uint64(h.timestamp), h.gasLimit, msg.sender);
+        _recordCrossing(h.number, h.timestamp, h.gasLimit);
     }
 
-    /// @notice Voids tickets bought at or after the proven crossing block: they were bought when the
-    ///         moment was already known, so they can't win. Anyone can call it until finalization.
-    ///         Already-voided ids are skipped; any other id must be late, or the call reverts.
+    /// @notice Records the current block as the crossing, if its own gas limit qualifies. Needs no
+    ///         header, so it works inside the crossing block itself, whatever the header format.
+    function proveCrossingNow() external {
+        if (finalized) revert AlreadyFinalized();
+        _recordCrossing(block.number, block.timestamp, block.gaslimit);
+    }
+
+    function _recordCrossing(uint256 number, uint256 timestamp, uint256 gasLimit) internal {
+        if (gasLimit < threshold) revert BelowThreshold();
+        if (timestamp < startTime) revert BeforeStart();
+        // At or after the deadline the target is the deadline anyway; such a proof would only delay finalizing.
+        if (timestamp >= deadline) revert AfterDeadline();
+        if (crossingTime == 0) {
+            // From here on the pool can finalize without a proof, so a first proof must not race that
+            // (empty slots can stretch the history window past NO_PROOF_DELAY). Replacing an existing
+            // proof with an earlier block is still fine: that pool finalizes at finalizeAt instead.
+            if (block.timestamp >= uint256(deadline) + NO_PROOF_DELAY) revert ProofWindowClosed();
+            finalizeAt = uint64(block.timestamp) + FINALIZATION_DELAY;
+        } else if (timestamp >= crossingTime) {
+            revert NotEarlier();
+        }
+        crossingTime = uint64(timestamp);
+        crossingBlock = uint64(number);
+        emit CrossingProven(number, uint64(timestamp), gasLimit, msg.sender);
+    }
+
+    /// @notice Whether a ticket was bought at or after the proven crossing block, when the moment was
+    ///         already on chain. Late tickets can't win.
+    function isLate(uint256 tokenId) public view returns (bool) {
+        return crossingTime != 0 && _exists(tokenId) && _getExtraData(tokenId) >= crossingTime;
+    }
+
+    /// @notice Takes late slots (see `isLate`) out of the winner search. Optional: finalize() skips
+    ///         late tickets anyway, but each late slot it meets above the target costs it gas, so a
+    ///         pile of them is cleared here first. Anyone can call it until finalization.
+    ///         "Not before" ids are ignored (finalize() counts the ones bought in time without help),
+    ///         and so are slots already cleared; any other id must be a late slot, or the call
+    ///         reverts. A void only clears the slot's bitmap bit: it creates no new storage, so it
+    ///         stays cheap under any pricing of new state.
     function voidLate(uint256[] calldata tokenIds) external {
         if (crossingTime == 0) revert NoCrossing();
         if (finalized) revert AlreadyFinalized();
         for (uint256 i; i < tokenIds.length; ++i) {
             uint256 id = tokenIds[i];
-            if (voided[id]) continue;
+            if (id >= LATER_BASE) continue;
             if (!_exists(id)) revert NoSuchTicket();
             if (_getExtraData(id) < crossingTime) revert NotLate();
-            voided[id] = true;
-            if (id >= LATER_BASE) ++laterVoided;
-            else _clearTaken(id); // the winner search no longer sees it
+            if (!_isMarked(id)) continue; // already out of the search
+            _clearTaken(id);
             emit Voided(id);
         }
+    }
+
+    /// @notice Whether `voidLate` took this slot out of the winner search. Only late slots can be.
+    ///         Whether a ticket can win at all is `isLate` (late tickets never win, voided or not).
+    function voided(uint256 tokenId) public view returns (bool) {
+        return tokenId < LATER_BASE && _exists(tokenId) && !_isMarked(tokenId);
+    }
+
+    /// @dev Every bought slot's bit is set at purchase; only `voidLate` clears it.
+    function _isMarked(uint256 slot) internal view returns (bool) {
+        return (_slotBits[slot >> 8] >> (slot & 255)) & 1 == 1;
     }
 
     // ------------------------------------------------------------------ 3. finalizing
@@ -346,7 +395,7 @@ contract MomentPool is ERC721, ReentrancyGuard {
             if (block.timestamp < finalizeAt) revert NotFinalizable();
             target = crossingTime; // proofs at or after the deadline are rejected, so this is before it
         } else {
-            if (block.timestamp < uint256(deadline) + FINALIZATION_DELAY) revert NotFinalizable();
+            if (block.timestamp < uint256(deadline) + NO_PROOF_DELAY) revert NotFinalizable();
             target = deadline;
         }
         finalized = true;
@@ -360,14 +409,26 @@ contract MomentPool is ERC721, ReentrancyGuard {
         uint256 none = type(uint256).max;
         uint256 s = (uint256(t) - genesisTime) / slotSeconds; // the last slot at or before t (t >= startTime >= genesis)
         (bool hasLo, uint256 lo) = _takenAtOrBefore(s);
-        (bool hasHi, uint256 hi) = _takenAtOrAfter(s + 1);
         uint256 dLo = hasLo ? t - slotTime(uint64(lo)) : none;
-        uint256 dHi = hasHi ? slotTime(uint64(hi)) - t : none;
-        uint256 laterLive = laterSold - laterVoided;
+        uint256 laterLive = _laterBoughtBefore(t);
         uint256 dLater = laterLive != 0 ? deadline - t : none;
-        uint256 best = dLo < dHi ? dLo : dHi;
-        if (dLater < best) best = dLater;
-        if (best == none) return; // no tickets at all: seeders can take their money back
+        uint256 bound = dLo < dLater ? dLo : dLater; // the best answer without the slots above
+
+        (bool hasHi, uint256 hi) = _takenAtOrAfter(s + 1);
+        // Late slots can't win. Only slots after the target can be late (a guess is at least
+        // minHorizon after its purchase), so skip them on that side. Once a slot is at least as far
+        // as `bound`, every slot beyond it is farther still and can neither win nor tie: stop there,
+        // so a pile of late slots only costs gas when nothing bought in time is closer.
+        while (hasHi && _getExtraData(hi) >= t) {
+            if (slotTime(uint64(hi)) - t >= bound) {
+                hasHi = false;
+                break;
+            }
+            (hasHi, hi) = _takenAtOrAfter(hi + 1);
+        }
+        uint256 dHi = hasHi ? slotTime(uint64(hi)) - t : none;
+        uint256 best = dHi < bound ? dHi : bound;
+        if (best == none) return; // no ticket can win (none sold, or all late): seeders take their money back
 
         uint256 count = 0;
         if (dLo == best) {
@@ -382,10 +443,22 @@ contract MomentPool is ERC721, ReentrancyGuard {
         }
         if (dLater == best) {
             laterWins = true;
+            laterCounted = laterLive;
             count += laterLive;
         }
         bestDistance = best;
         winnerCount = count;
+    }
+
+    /// @dev How many "not before" tickets were bought before `t`. Their ids are issued in purchase
+    ///      order, so those are the first ones: binary search for the last of them.
+    function _laterBoughtBefore(uint256 t) internal view returns (uint256 lo) {
+        uint256 hi = laterSold;
+        while (lo < hi) {
+            uint256 mid = (lo + hi + 1) >> 1;
+            if (_getExtraData(LATER_BASE + mid) < t) lo = mid;
+            else hi = mid - 1;
+        }
     }
 
     /// @dev The latest bought slot at or before `s`. Walks the summary bits, so it costs at most a
@@ -453,8 +526,8 @@ contract MomentPool is ERC721, ReentrancyGuard {
 
     /// @notice Whether a ticket is one of the winners (after finalization).
     function isWinner(uint256 tokenId) public view returns (bool) {
-        if (!finalized || !_exists(tokenId) || voided[tokenId]) return false;
-        if (tokenId >= LATER_BASE) return laterWins;
+        if (!finalized || !_exists(tokenId)) return false; // the winners found are never late
+        if (tokenId >= LATER_BASE) return laterWins && tokenId - LATER_BASE <= laterCounted;
         return (belowWins && tokenId == winningSlotBelow) || (aboveWins && tokenId == winningSlotAbove);
     }
 
@@ -473,14 +546,18 @@ contract MomentPool is ERC721, ReentrancyGuard {
         emit Claimed(tokenId, msg.sender, amount);
     }
 
-    /// @notice If the pool finalizes with zero tickets sold, seeders get their jackpot back.
-    function refundSeed() external nonReentrant {
+    /// @notice If the pool finalizes with no ticket that can win (none sold, or every one bought
+    ///         late), seeders get their jackpot back. Late tickets' money stays in the contract.
+    ///         The caller's own seed is paid to `to`, so a seeder that can't receive ETH (a contract
+    ///         without a receive function) can still get it out.
+    function refundSeed(address payable to) external nonReentrant {
+        if (to == address(0)) revert NoRecipient();
         if (!finalized) revert NotFinalized();
         uint256 amount = seedOf[msg.sender];
-        if (ticketsSold != 0 || amount == 0) revert NothingToRefund();
+        if (winnerCount != 0 || amount == 0) revert NothingToRefund();
         seedOf[msg.sender] = 0;
-        SafeTransferLib.safeTransferETH(msg.sender, amount);
-        emit SeedRefunded(msg.sender, amount);
+        SafeTransferLib.safeTransferETH(to, amount);
+        emit SeedRefunded(msg.sender, to, amount);
     }
 
     // ------------------------------------------------------------------ ERC721: no ETH through the side door
@@ -501,16 +578,19 @@ contract MomentPool is ERC721, ReentrancyGuard {
     /// @notice Whether a ticket can change hands right now (see `_beforeTokenTransfer`).
     function transferable(uint256 tokenId) public view returns (bool) {
         if (finalized) return isWinner(tokenId) && !claimed[tokenId];
-        return crossingTime == 0 && block.timestamp < deadline;
+        return _exists(tokenId) && crossingTime == 0 && block.timestamp < deadline;
     }
 
     /// @dev Every transfer passes here (Solady calls it from all transfer paths). Before the result
     ///      is known, tickets move freely. From the first proof (or the deadline, without one) until
     ///      finalization nothing moves: the result is all but known, and a ticket that just lost
-    ///      shouldn't be sold into a stale offer. After finalization only unclaimed winners move.
+    ///      shouldn't be sold into a stale offer. After finalization only unclaimed winners move, and
+    ///      only by their owner directly: approvals and marketplace orders were all made before the
+    ///      result, so a stale cheap listing of a winner must not be fillable.
     function _beforeTokenTransfer(address from, address, uint256 id) internal view override {
         if (from == address(0)) return; // minting
         if (!transferable(id)) revert NotTransferable();
+        if (finalized && msg.sender != from) revert NotTransferable();
     }
 
     function safeTransferFrom(address from, address to, uint256 id) public payable override {
@@ -544,10 +624,12 @@ contract MomentPool is ERC721, ReentrancyGuard {
         string memory label = later
             ? string.concat("not before #", LibString.toString(tokenId - LATER_BASE))
             : string.concat("slot ", LibString.toString(tokenId));
-        // Shown so a buyer can see whether a winning ticket's share was already paid out.
-        string memory status = !finalized
-            ? "in play"
-            : !isWinner(tokenId) ? "not a winner" : claimed[tokenId] ? "winner, claimed" : "winner, unclaimed";
+        // Shown so a buyer can see whether a ticket was voided, or a winning ticket's share paid out.
+        string memory status = isLate(tokenId)
+            ? "void: bought after the moment"
+            : !finalized
+                ? "in play"
+                : !isWinner(tokenId) ? "not a winner" : claimed[tokenId] ? "winner, claimed" : "winner, unclaimed";
 
         string memory svg = string.concat(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">',
@@ -563,7 +645,7 @@ contract MomentPool is ERC721, ReentrancyGuard {
             _formatTime(g),
             "</text>",
             '<text x="28" y="300" font-size="15" fill="#e3b341">',
-            finalized ? status : "",
+            finalized || isLate(tokenId) ? status : "",
             "</text>",
             '<text x="28" y="372" font-size="14" fill="#8b949e">',
             label,
@@ -581,6 +663,8 @@ contract MomentPool is ERC721, ReentrancyGuard {
             Base64.encode(bytes(svg)),
             '","attributes":[{"trait_type":"guess","display_type":"date","value":',
             LibString.toString(g),
+            '},{"trait_type":"bought","display_type":"date","value":',
+            LibString.toString(boughtAt(tokenId)),
             '},{"trait_type":"status","value":"',
             status,
             '"}]}'

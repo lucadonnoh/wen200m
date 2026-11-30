@@ -138,15 +138,19 @@ contract HeaderLibForkTest is Test {
 
     /// 10 blocks later, the hash comes from BLOCKHASH.
     function test_fork_verifiesViaBlockhash() public {
-        if (!_fork(FIXTURE + 10)) vm.skip(true);
-        return;
+        if (!_fork(FIXTURE + 10)) {
+            vm.skip(true);
+            return;
+        }
         assertEq(harness.verify(rlp).gasLimit, 60_000_000);
     }
 
     /// 400 blocks later, BLOCKHASH has forgotten it, so the real EIP-2935 contract answers.
     function test_fork_verifiesViaEip2935() public {
-        if (!_fork(FIXTURE + 400)) vm.skip(true);
-        return;
+        if (!_fork(FIXTURE + 400)) {
+            vm.skip(true);
+            return;
+        }
         assertEq(blockhash(FIXTURE), bytes32(0));
         assertEq(harness.verify(rlp).gasLimit, 60_000_000);
     }

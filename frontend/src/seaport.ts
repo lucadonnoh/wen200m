@@ -162,11 +162,12 @@ export class MarketIndex {
   /**
    * Keeps the orders that would go through right now: not filled, cancelled or expired, the maker's
    * counter unchanged, a listing's seller still owns the ticket and has approved Seaport, and an
-   * offer's bidder still has the WETH and the allowance. `movable` says whether the pool lets the
-   * ticket change hands (after finalization only unclaimed winners do).
+   * offer's bidder still has the WETH and the allowance. `tradable` says whether the pool lets
+   * tickets change hands through a marketplace at all (frozen from the proof, and never after
+   * finalization).
    */
-  async check(now: bigint, owner: (id: bigint) => Address | null, movable: (id: bigint) => boolean) {
-    const orders = [...this.seen.values()].filter((o) => o.params.endTime > now && movable(o.tokenId));
+  async check(now: bigint, owner: (id: bigint) => Address | null, tradable: () => boolean) {
+    const orders = tradable() ? [...this.seen.values()].filter((o) => o.params.endTime > now) : [];
     if (!orders.length) return void (this.live = []);
     const makers = [...new Set(orders.map((o) => o.maker))];
     const status = await this.client.multicall({

@@ -17,7 +17,7 @@ that the contract checks against Ethereum's own block hashes.
 | "Not before Aug 31" ticket | the one shared option (`buyLater`, token ids from `LATER_BASE` = 2^64). Its guess is the deadline, so it wins if 200M isn't reached before Aug 31, 2027, or if it's simply the closest guess. Every holder wins together and splits the pot |
 | The moment | timestamp of the first block with `gasLimit >= 200,000,000`, capped at the deadline |
 | Winner | the slot closest to the moment, either side. A tie only happens with two slots equally far away, one on each side; they split the pot |
-| Jackpot | anyone can `seed()` extra ETH. It is refunded only if no tickets are ever sold |
+| Jackpot | anyone can `seed()` extra ETH. It is refunded (`refundSeed(to)`, to any address the seeder names) only if no ticket can win: none were sold, or every one was bought late |
 
 ## Lifecycle
 
@@ -25,17 +25,26 @@ that the contract checks against Ethereum's own block hashes.
    someone already owns, so one front-run slot can't sink a batch; any other bad slot reverts it.
    `isTaken(slot)` and `slotTime(slot)` help front ends.
 2. **Crossing.** Anyone calls `proveCrossing(rlpHeader)` with a qualifying header from before the
-   deadline. Sales stop, and tickets stop moving until finalization. Until someone finalizes (allowed
-   24h after the first proof), anyone can submit an **earlier** qualifying header, and the earliest one
-   is used. Tickets bought at or after the proven block were bought when the moment was already on
-   chain: anyone can `voidLate` them before finalization (the site does it), so they can't win, and
-   their money stays in the pot.
+   deadline, or `proveCrossingNow()` inside a block whose own gas limit qualifies (no header needed,
+   so it works in the crossing block itself and whatever the header format). Sales stop, and tickets
+   stop moving until finalization. Until someone finalizes (allowed 24h after the first proof), anyone
+   can submit an **earlier** qualifying header, and the earliest one is used. Tickets bought at or
+   after the proven block were bought when the moment was already on chain (`isLate`): they can't
+   win, and their money stays in the pot.
 3. **Finalize.** After that 24h, anyone calls `finalize()`. If no crossing is proven, it finalizes at
-   deadline + 24h, and the deadline counts as the moment. Finalizing also **finds the winners on-chain**:
+   deadline + 30h (`NO_PROOF_DELAY`), and the deadline counts as the moment. That's past the ~27.3h
+   history window, and from then on the pool refuses a *first* proof (an earlier block can still
+   replace an existing one), so a late proof never races a finalization without one, even if empty
+   slots stretch the window. Finalizing also **finds the winners on-chain**:
    every bought slot is recorded in a two-level bitmap (a bit per slot, plus a summary bit per 256
    slots), so the closest bought slot on each side of the moment is found in a few dozen storage reads
-   however far away it is. The winners are that slot (or two equally close ones), or every "not
-   before" ticket if they're closer. Nobody has to submit anything, so no winner can be missed or raced.
+   however far away it is. Late tickets are skipped: late slots can only sit after the moment, so the
+   search steps past them on that side, and "not before" ids are issued in purchase order, so a
+   binary search counts the ones bought in time. The winners are that slot (or two equally close
+   ones), or every "not before" ticket bought in time if they're closer. Nobody has to submit or void
+   anything, so no winner can be missed or raced. (`voidLate` takes late slots out of the search beforehand. It isn't cheaper overall; it keeps
+   `finalize()` under the per-transaction gas cap if someone piles up thousands of late slots right
+   after the moment and nothing bought in time is closer than the pile.)
 4. **Claim.** Each winning ticket's current owner calls `claim(tokenId)` for `pot / winners`, any
    time after finalizing. A ticket's metadata shows whether it won and whether it was claimed.
 
@@ -54,10 +63,15 @@ own) entirely on-chain, with no order book server and no signatures:
 
 The pool never holds trading money, so trades don't touch the pot. Its one rule for trading, enforced
 in the ERC-721 transfer hook so every path is covered: **tickets move freely until the first proof (or
-the deadline, without one); then nothing moves until finalization; after it only unclaimed winners do.**
-So a ticket that just lost can't be sold into a stale offer, and a spent or losing one can't be sold on
-any marketplace (the transfer reverts). `test/MomentPool.seaport.t.sol` runs listing, buying,
-cancelling, a WETH offer and that rule against the real Seaport and WETH on a mainnet fork.
+the deadline, without one); then nothing moves until finalization; after it only an unclaimed winner
+moves, and only by its owner directly.** So once the crossing is proven, a ticket that just lost can't
+be sold into a stale offer, and after finalization no marketplace order fills at all: a cheap listing
+of the winner, posted long before the result, can't be used to buy the pot for the listing price.
+(Selling an unclaimed winner makes little sense anyway: its owner can claim right away.) The contract can't know the
+crossing before someone proves it: from the 200M block until the proof (at least one block), tickets
+still move. If you have open offers as 200M approaches, cancel them. `test/MomentPool.seaport.t.sol` runs listing, buying,
+cancelling, a WETH offer and that rule (including a stale listing of the winner) against the real
+Seaport and WETH on a mainnet fork.
 
 ## How a header is checked (`src/lib/HeaderLib.sol`)
 
@@ -84,46 +98,91 @@ The frontend lives in [`frontend/`](frontend/README.md).
 - No marketplace code of its own: trading goes through Seaport, which never touches the pot. A
   custom marketplace (fixed-price listings and escrowed offers) was built and tested, then dropped in
   favour of Seaport to keep custom code, and its bug surface, minimal.
-- Gas: a purchase is about 110k (170k when it's the first slot in a new 256-slot word),
-  `finalize` at most about 200k, `claim` about 65k.
+- Gas, at today's mainnet pricing: a purchase is about 110k (170k when it's the first slot in a new
+  256-slot word), `claim` about 65k, and `finalize` about 140-200k for the launch config, plus about
+  3-6k for each late slot it steps past above the moment. It stops at the first late slot that's at
+  least as far as the closest guess below the moment (nothing beyond can win or tie), so a pile only
+  costs gas when no guess below is closer. Glamsterdam prices new state much higher:
+  on Sepolia, which already runs it, each extra slot in `buyMany` costs about 118k (229k opening a
+  new word). A pile of thousands of late slots (bought between the crossing block and its proof, and
+  paid for at full price into the pot) could push `finalize()` past the 16.78M per-transaction gas
+  cap. `voidLate` clears them first: a void only clears the slot's bit in the winner search and
+  creates no new storage, so it stays a few thousand gas under either pricing, and the site sizes
+  each batch from a gas estimate once 1,000 or more are waiting (at worst ~6.3M gas to walk today). `finalize()` has no deadline, so a
+  pile delays settlement but can't lock the pot.
 - Slither reports no reentrancy, unchecked-call, arbitrary-send or access-control findings. What
   remains is expected: timestamp comparisons (the game is about time, and post-Merge timestamps are
   fixed by the slot clock) and the batch loop in `buyMany`.
-- Reviewed twice by AI reviewers (Claude Fable, Nov 2026), neither finding critical or high issues.
+- Reviewed eight times by Claude Fable and twice by GPT-6.1 Sol (AI reviewers, Nov 2026), none
+  finding critical or high issues.
   The first review's two medium findings (winners had to be submitted inside a 3-day window, so
   co-winners could be left out and a far-off ticket could race the real winner) are fixed by the
   on-chain winner search. The second's (a ticket bought in the crossing block could win a thin market)
   by `voidLate`, along with freezing transfers from the proof to finalization and tighter constructor
-  checks. All with regression tests. **Not audited by a human.**
+  checks. The third's lows: seeds are now refundable when no ticket can win, and the group bound is
+  exactly 512. The fourth's medium (a winner's stale Seaport listing became fillable at
+  finalization) is fixed by allowing only owner-initiated moves after finalization; its lows by
+  `finalize()` skipping late tickets itself (so no void is needed, or can be raced) and by
+  `proveCrossingNow()`. The fifth found no medium; its lows and notes led to `NO_PROOF_DELAY`, the
+  gas notes above, the escrow note below and a stricter deploy guard. The sixth's: no first proof
+  after deadline + `NO_PROOF_DELAY` (so a proof can't race a finalization without one, however many
+  slots are empty). The seventh's: voids create no storage (a new slot costs ~111k gas under
+  Glamsterdam), and the deploy script can rehearse on Sepolia. GPT-6.1 Sol's: `refundSeed` pays a
+  recipient the seeder names, so a seeder that can't receive ETH isn't stuck. The eighth Fable
+  review's: no refund to the zero address, and `finalize()` stops walking a late pile once nothing
+  beyond it can win (GPT-6.1 Sol's second review found nothing). All with regression tests. **Not audited by a human.**
 
 ## Known limitations (v1)
 
 - A crossing block must be proven while it is still in the ~27h history window (8191 blocks).
-  Ticket holders near the moment have every reason to prove it immediately. If nobody does, the
-  true first block falls out of the window and the earliest *provable* moment drifts later by 12s
-  per block, so whoever proves first then can pick a block that suits them. A later version could
+  Whoever will win wants it proven within that window, but not necessarily at once: every ticket
+  bought before the proof is late and its money joins the pot they'll take (so the site stops
+  selling as soon as it sees a 200M block, and anyone can close sales with `proveCrossingNow()`
+  in any qualifying block). If nobody proves it in time, the
+  true first block falls out of the window and the earliest *provable* moment moves to the next
+  qualifying block still in it (the gas limit can dip just below the threshold between qualifying
+  blocks), so whoever proves first then can pick a block that suits them. A later version could
   accept older blocks through a chain of parent hashes.
 - Tickets can still be bought after the crossing block but before anyone proves it (the block's
-  builder always can). Those guesses are at least 7 days later than the moment, which in a thin market
-  could still be the closest; so they're voidable (`voidLate`) until finalization. If nobody voids one
-  in time, it counts.
+  builder always can, in the crossing block itself). They can't win, but the pool can't refuse them
+  without a proof. A purchase has no expiry, so an honest buy that lands at or after the crossing
+  block is late too, and its money stays in the pot (the site stops selling once it sees a 200M
+  block, and anyone can close sales inside the crossing block with `proveCrossingNow()`). The pool
+  doesn't check `block.gaslimit` on every buy and transfer: the gas limit can dip just below the
+  threshold between qualifying blocks, so that check alone wouldn't hold, and a proof does.
+- Only tickets bought at or after the crossing block count as late. One bought a few blocks earlier,
+  when the gas limit was all but there, still plays. The 7-day minimum horizon and the depth of the
+  market are the real defence: such a ticket only wins if nobody guessed within a week of the moment.
+- Between the crossing block and its proof (at least one block), tickets still move, so a ticket that
+  just lost can be sold into an open offer. If you have open offers as 200M approaches, cancel them.
 - The contract hard-codes today's header format and slot clock: the block hash is `keccak256` of
   the RLP header, `gasLimit` is field 9, and slots are 12s. If a fork before settlement changes the
-  hashing or the field layout, crossings become unprovable and "not before" wins by default. If it
-  changes the slot time, token id = slot no longer lines up with real block times.
-- `buyMany` costs about 28k gas per extra slot, so a few hundred slots fit in one transaction; the
-  frontend caps a cart at 100.
+  hashing or the field layout, header proofs stop working; `proveCrossingNow()` still works (it reads
+  the block's own gas limit), but only from a qualifying block in which someone calls it, so the
+  proven moment may be later than the true one. If a fork changes the slot time, token id = slot no
+  longer lines up with real block times.
+- `buyMany` costs about 28k gas per extra slot today (about 118k under Glamsterdam's pricing), so a
+  few hundred slots fit in one transaction (about a hundred under Glamsterdam); the frontend caps a
+  cart at 100.
 - Once the mainnet date and gas schedule are announced (typically 4–5 weeks ahead), late buyers can
   guess the moment closely. That is part of the game; the rising price makes those late tickets cost more.
 - ETH forced into the contract (e.g. `SELFDESTRUCT`) before the first claim goes to the winners;
   after the first claim it stays in the contract. Also stuck for good, with no admin to recover it:
-  ETH forced in when no tickets were ever sold, a winner's share that is never claimed, and rounding
-  dust (less than one wei per winner).
+  ETH forced in when no tickets were ever sold, a winner's share that is never claimed, rounding
+  dust (less than one wei per winner), and the money of late tickets when nobody can win.
 - A contract holding a losing ticket (an escrow, a vault) can't hand it back after finalization: the
-  transfer rule blocks it.
+  transfer rule blocks it. A contract holding an unclaimed winner can move it itself, but nobody it
+  approved can.
+- The owner-only rule stops stale orders on venues that trade through approvals (Seaport, and most
+  others). A venue that *holds* listed tickets in escrow is the ticket's owner, so its own hand-over
+  to a buyer still passes after finalization, and the freeze stops its seller from pulling the
+  listing between the proof and finalization. Don't list tickets in escrow-type venues; the site
+  never does. The same goes for pre-signed intents executed by a smart account (or an EIP-7702
+  delegated account) that holds a ticket.
 - The constructor keeps configs sane: a minimum horizon of at least 24h, a deadline off the slot grid
   (so a slot and the "not before" tickets can never tie), and at most 512 × 65,536 slots in the
-  season, which keeps `finalize()` far below the block gas limit.
+  season, which keeps the winner search itself (without late slots) around 1.3M gas at most. The
+  deploy script also refuses to run once the chain's gas limit is within 1% of the threshold.
 
 ## Develop
 
@@ -134,15 +193,23 @@ forge snapshot                                      # gas snapshot (.gas-snapsho
 slither . --filter-paths "lib/|test/|script/"       # static analysis
 ```
 
+`script/DeployMomentPool.s.sol` deploys the launch config to mainnet (or a local anvil). To rehearse
+under Glamsterdam's rules on Sepolia, which is already at 200M, run it with `ALLOW_ANY_CHAIN=true`
+a `THRESHOLD` above Sepolia's gas limit, and `GENESIS=1655733600` (Sepolia's beacon genesis) so slot
+times line up with its block times.
+
 - **Invariant tests** (`test/MomentPool.invariant.t.sol`) drive random sequences of buys, seeds,
   time jumps, proofs, finalization, claims and transfers. They check that the pool always holds exactly what
   came in minus what was paid out, that claims never exceed winners, that sales stop at the
   crossing, that the crossing only moves earlier, that the price never decreases and stays within
-  its bounds, that the winners are exactly the closest tickets that weren't voided (by brute force
-  over every ticket), that transfers follow the freeze rule, and that only tickets bought at or after
-  the crossing can be voided (and all of them can).
+  its bounds, that the winners are exactly the closest tickets bought before the moment (by brute
+  force over every ticket, with nobody required to void anything), that transfers follow the freeze
+  rule (by owners and by approved operators), and that only tickets bought at or after the crossing
+  can be voided (and all of them can). Proofs come from headers and from `proveCrossingNow()`.
 - **The winner search** is also fuzzed against brute force with slots scattered over the whole
   season (`testFuzz_winnerSearchMatchesBruteForce`), and tested across 256-slot word and
   65,536-slot group boundaries.
 - **Fork tests** settle a "gasLimit >= 60M" pool with real block 26,520,819, through the live
-  EIP-2935 contract. They fork at a recent block, so the RPC must serve recent historical state.
+  EIP-2935 contract, and run `proveCrossingNow()` against a real block's gas limit. They fork at a
+  recent block, so the RPC must serve recent historical state. The fork is 400 blocks after that
+  header, so the tests buy their tickets at a time before it (bought after it, they'd be late).

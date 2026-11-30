@@ -1,7 +1,9 @@
 // End-to-end check of the page's data layer (src/chain.ts), without a browser.
 //   1. Rebuilds real headers from mainnet and from Sepolia (post-Glamsterdam) and checks their hashes.
-//   2. On a local anvil node: deploys a pool, buys tickets, indexes them, proves a crossing with a
-//      header built by the page, finalizes (which finds the winner on-chain) and claims the pot.
+//   2. On a local anvil node: deploys a pool, buys tickets, indexes them, raises the block gas limit
+//      past the threshold (the "200M" moment), lets a sniper buy right after it, proves the crossing
+//      with a header built by the page, finalizes (which finds the winner on-chain, skipping the
+//      sniper's late ticket) and claims the pot.
 // Usage: anvil --port 8546 & npm run smoke
 import assert from "node:assert/strict";
 import { type Address, type PublicClient, createPublicClient, createTestClient, createWalletClient, http, keccak256, parseEther } from "viem";
@@ -9,6 +11,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { foundry, mainnet, sepolia } from "viem/chains";
 import { poolAbi, poolBytecode } from "../src/abi";
 import { TicketIndex, findEarliestCrossing, gasTrend, rawHeader, readLive, readStatics, readTicketFlags } from "../src/chain";
+import { createNames } from "../src/names";
 
 const MAINNET = process.env.MAINNET_RPC_URL ?? "https://eth.drpc.org";
 const SEPOLIA = process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com";
@@ -27,8 +30,15 @@ async function main() {
   await headerMatches("mainnet", createPublicClient({ chain: mainnet, transport: http(MAINNET) }) as PublicClient);
   await headerMatches("sepolia (Glamsterdam)", createPublicClient({ chain: sepolia, transport: http(SEPOLIA) }) as PublicClient);
 
+  // Names: asked of GNS (.gwei), then WNS (.wei), then ENS (.eth), forward-verified, from mainnet.
+  const nameOf = createNames(MAINNET);
+  assert.equal(await nameOf("0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"), "vitalik.eth");
+  assert.equal(await nameOf("0x000000000000000000000000000000000000dEaD"), null);
+  console.log("✓ names: vitalik's address shows as vitalik.eth (GNS and WNS asked first); a nameless one as nothing");
+
   // ---- local end to end
-  const client = createPublicClient({ chain: foundry, transport: http(ANVIL) }) as PublicClient;
+  // No block-number cache: the test mines blocks and reads them back straight away.
+  const client = createPublicClient({ chain: foundry, transport: http(ANVIL), cacheTime: 0 }) as PublicClient;
   const test = createTestClient({ chain: foundry, mode: "anvil", transport: http(ANVIL) });
   const [alice, bob] = [
     privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"),
@@ -37,6 +47,8 @@ async function main() {
   const wallet = (account: typeof alice) => createWalletClient({ account, chain: foundry, transport: http(ANVIL) });
   const day = 86_400n;
   const start = (await client.getBlock()).timestamp;
+  // The pool wants a deadline off the 12s slot grid, so no slot can tie the "not before" tickets.
+  const deadline = start + 400n * day + ((start + 400n * day - GENESIS) % 12n === 0n ? 1n : 0n);
   const gasLimit = (await client.getBlock()).gasLimit;
 
   const deployHash = await wallet(alice).deployContract({
@@ -44,8 +56,8 @@ async function main() {
     bytecode: poolBytecode,
     args: [{
       name: "Local Moment", symbol: "LOCAL",
-      threshold: gasLimit, // anvil blocks already qualify, so the crossing can be proven
-      startTime: start, deadline: start + 400n * day, minHorizon: 7n * day,
+      threshold: gasLimit + 1n, // just above anvil's blocks: the test raises the limit to cross it
+      startTime: start, deadline, minHorizon: 7n * day,
       doublingPeriod: 7n * day, capTime: start + 60n * day, basePrice: parseEther("0.0005"),
       genesisTime: GENESIS, slotSeconds: 12n,
     }],
@@ -55,7 +67,7 @@ async function main() {
   console.log(`✓ deployed local pool at ${pool}`);
 
   const st = await readStatics(client, pool);
-  assert.equal(st.threshold, gasLimit);
+  assert.equal(st.threshold, gasLimit + 1n);
   assert.equal(st.maxPrice > st.basePrice, true);
 
   // Tickets are slots: buy the first slot at or after a time, and return its id (the slot number).
@@ -89,18 +101,31 @@ async function main() {
   console.log("✓ bought 3 slots (a taken slot is rejected); the index tracks owners through an NFT transfer");
 
   const trend = await gasTrend(client, st.threshold);
-  assert.notEqual(trend.eta, null);
+  assert.equal(trend.eta, null); // a flat gas limit below the threshold: no estimate
+
+  // The moment: blocks start meeting the threshold. Before anyone proves it, a sniper buys the
+  // earliest slot allowed, about 7 days after the moment: closer to it than alice's 8 days.
+  assert.equal(await findEarliestCrossing(client, st.threshold, st.startTime), null);
+  await test.increaseTime({ seconds: 60 }); // anvil can stamp blocks within one second alike; mainnet's are 12s apart
+  await test.setBlockGasLimit({ gasLimit: st.threshold });
+  await test.mine({ blocks: 1 });
+  const sniperAt = (await client.getBlock()).timestamp;
+  const late = await buy(bob, sniperAt + 7n * day + 600n);
 
   // Prove the earliest qualifying block, using the header the page would build.
   const crossing = await findEarliestCrossing(client, st.threshold, st.startTime);
   assert.ok(crossing, "expected a qualifying block");
+  assert.ok(crossing.timestamp <= sniperAt);
   const header = await rawHeader(client, crossing.number);
   const { request: proveReq } = await client.simulateContract({ account: bob, address: pool, abi: poolAbi, functionName: "proveCrossing", args: [header] });
   await client.waitForTransactionReceipt({ hash: await wallet(bob).writeContract(proveReq) });
   let live = await readLive(client, pool);
   assert.equal(live.crossingTime, crossing.timestamp);
   assert.equal(live.salesOpen, false);
-  console.log(`✓ proved crossing at block ${crossing.number} with a page-built header; sales closed`);
+  const isLate = (id: bigint) => client.readContract({ address: pool, abi: poolAbi, functionName: "isLate", args: [id] });
+  assert.equal(await isLate(late), true);
+  assert.equal(await isLate(s1), false);
+  console.log(`✓ proved crossing at block ${crossing.number} with a page-built header; sales closed, the sniper's ticket is late`);
 
   await test.increaseTime({ seconds: 25 * 3600 });
   await test.mine({ blocks: 1 });
@@ -108,12 +133,16 @@ async function main() {
   live = await readLive(client, pool);
   assert.equal(live.finalized, true);
 
-  // Finalizing found the winner on-chain: the closest guess is the first slot (alice, 8 days out).
-  // Nobody submits anything, and the winner can claim right away.
+  // Finalizing found the winner on-chain: the closest guess bought in time is the first slot
+  // (alice, 8 days out). The sniper's is closer but late, and nobody had to void it. Nobody submits
+  // anything, and the winner can claim right away.
   assert.equal(live.winnerCount, 1n);
-  const flags = await readTicketFlags(client, pool, [s1, s2]);
+  assert.equal(live.aboveWins && live.winningSlotAbove === s1, true);
+  assert.equal(live.belowWins, false);
+  const flags = await readTicketFlags(client, pool, [s1, s2, late]);
   assert.equal(flags.get(s1)!.winner, true);
   assert.equal(flags.get(s2)!.winner, false);
+  assert.equal(flags.get(late)!.winner, false);
 
   live = await readLive(client, pool);
   const before = await client.getBalance({ address: alice.address });

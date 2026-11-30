@@ -13,7 +13,7 @@ export type Statics = {
   capTime: bigint;
   basePrice: bigint;
   maxPrice: bigint;
-  finalizationDelay: bigint;
+  noProofDelay: bigint; // without a proof, finalizing waits this long after the deadline
 };
 
 const STATIC_FIELDS = [
@@ -25,7 +25,7 @@ const STATIC_FIELDS = [
   "capTime",
   "basePrice",
   "maxPrice",
-  "FINALIZATION_DELAY",
+  "NO_PROOF_DELAY",
 ] as const;
 
 export async function readStatics(client: PublicClient, pool: Address): Promise<Statics> {
@@ -34,7 +34,7 @@ export async function readStatics(client: PublicClient, pool: Address): Promise<
   );
   const [threshold, startTime, deadline, minHorizon, doublingPeriod, capTime, basePrice, maxPrice, fd] =
     v.map((x) => BigInt(x as bigint | number));
-  return { threshold, startTime, deadline, minHorizon, doublingPeriod, capTime, basePrice, maxPrice, finalizationDelay: fd };
+  return { threshold, startTime, deadline, minHorizon, doublingPeriod, capTime, basePrice, maxPrice, noProofDelay: fd };
 }
 
 export type Live = {
@@ -53,6 +53,13 @@ export type Live = {
   bestDistance: bigint; // set at finalization: the winners' distance from the target
   winnerCount: bigint;
   payout: bigint;
+  // The winners, as the pool found them at finalization (late tickets never among them).
+  belowWins: boolean;
+  aboveWins: boolean;
+  winningSlotBelow: bigint;
+  winningSlotAbove: bigint;
+  laterWins: boolean;
+  laterCounted: bigint; // "not before" ids LATER_BASE + 1 ..= LATER_BASE + laterCounted win if laterWins
 };
 
 const LIVE_FIELDS = [
@@ -67,6 +74,12 @@ const LIVE_FIELDS = [
   "bestDistance",
   "winnerCount",
   "payout",
+  "belowWins",
+  "aboveWins",
+  "winningSlotBelow",
+  "winningSlotAbove",
+  "laterWins",
+  "laterCounted",
 ] as const;
 
 /** One consistent snapshot, all read at the same block. */
@@ -95,6 +108,12 @@ export async function readLive(client: PublicClient, pool: Address): Promise<Liv
     bestDistance: big("bestDistance"),
     winnerCount: big("winnerCount"),
     payout: big("payout"),
+    belowWins: r.belowWins as boolean,
+    aboveWins: r.aboveWins as boolean,
+    winningSlotBelow: big("winningSlotBelow"),
+    winningSlotAbove: big("winningSlotAbove"),
+    laterWins: r.laterWins as boolean,
+    laterCounted: big("laterCounted"),
   };
 }
 

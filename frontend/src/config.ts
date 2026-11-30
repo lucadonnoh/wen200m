@@ -9,6 +9,10 @@ export const CHAIN_ID = Number(env.VITE_CHAIN_ID || 1);
  *  A path like "/rpc" resolves against the page, for the dev proxy in vite.config.ts. */
 const rpc = env.VITE_RPC_URL || "https://ethereum-rpc.publicnode.com";
 export const RPC_URL: string = rpc.startsWith("/") ? new URL(rpc, window.location.origin).toString() : rpc;
+/** WalletConnect (Reown) project, for phone wallets: the same one gwei-names uses. Its allowed
+ *  domains must include this site's. Set VITE_WALLETCONNECT_PROJECT_ID to change it, or to empty to
+ *  turn WalletConnect off. */
+export const WALLETCONNECT_PROJECT_ID: string = env.VITE_WALLETCONNECT_PROJECT_ID ?? "1e8390ef1c1d8a185e035912a1409749";
 /** Block the pool was deployed in. Ticket history is read from here. */
 export const DEPLOY_BLOCK = BigInt(env.VITE_DEPLOY_BLOCK || 0);
 /** The game is about mainnet, so the live gas limit, block strip, ENS names and the Chainlink

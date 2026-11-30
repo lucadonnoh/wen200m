@@ -10,6 +10,7 @@
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
+    "@1001-digital/ethereum-names": "0.6.0",
     "@fontsource-variable/archivo": "^5.3.0",
     "viem": "^2.58.8"
   },

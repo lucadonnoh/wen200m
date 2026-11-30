@@ -98,16 +98,28 @@ contract Handler is Test {
         ghostIn += amount;
     }
 
+    /// A header proof of a random past block, or (one time in four) `proveCrossingNow` on the
+    /// current block: forge's block gas limit is above 200M, so it always qualifies.
     function prove(uint256 tsSeed) external {
         if (pool.finalized() || block.timestamp <= pool.startTime()) return;
         uint64 ts = uint64(bound(tsSeed, pool.startTime(), block.timestamp));
         uint256 number = nextBlock++;
         bytes memory h = HeaderBuilder.build(number, 200_000_000, ts, 1 gwei, 1);
         MockHistory(HeaderLib.HISTORY).set(number, keccak256(h));
-        try pool.proveCrossing(h) {
-            if (lastCrossing != 0 && pool.crossingTime() > lastCrossing) crossingMovedLater = true;
-            lastCrossing = pool.crossingTime();
-        } catch {}
+        if ((tsSeed >> 128) % 4 == 0) {
+            try pool.proveCrossingNow() {
+                _proven();
+            } catch {}
+        } else {
+            try pool.proveCrossing(h) {
+                _proven();
+            } catch {}
+        }
+    }
+
+    function _proven() internal {
+        if (lastCrossing != 0 && pool.crossingTime() > lastCrossing) crossingMovedLater = true;
+        lastCrossing = pool.crossingTime();
     }
 
     function finalize() external {
@@ -131,12 +143,20 @@ contract Handler is Test {
         uint256 id = ids[idSeed % ids.length];
         address owner = pool.ownerOf(id);
         address to = actors[actorSeed % actors.length];
+        // Half the time an approved operator moves it, as a marketplace would.
+        bool viaOperator = (actorSeed >> 8) % 2 == 1;
+        address operator = actors[(actorSeed >> 16) % actors.length];
+        if (operator == owner) viaOperator = false;
         // The rule, spelled out: free before the result is known, frozen from the first proof (or the
-        // deadline) until finalization, then only unclaimed winners.
+        // deadline) until finalization, then only unclaimed winners, by their owner directly.
         bool movable = pool.finalized()
-            ? pool.isWinner(id) && !pool.claimed(id)
+            ? pool.isWinner(id) && !pool.claimed(id) && !viaOperator
             : pool.crossingTime() == 0 && block.timestamp < pool.deadline();
-        vm.prank(owner);
+        if (viaOperator) {
+            vm.prank(owner);
+            pool.setApprovalForAll(operator, true);
+        }
+        vm.prank(viaOperator ? operator : owner);
         try pool.transferFrom(owner, to, id) {
             if (!movable) deadTicketMoved = true;
         } catch {
@@ -150,12 +170,15 @@ contract Handler is Test {
         uint256 id = ids[idSeed % ids.length];
         uint256[] memory one = new uint256[](1);
         one[0] = id;
-        bool late = pool.crossingTime() != 0 && !pool.finalized() && pool.boughtAt(id) >= pool.crossingTime();
+        bool open = pool.crossingTime() != 0 && !pool.finalized();
+        bool late = open && pool.boughtAt(id) >= pool.crossingTime();
+        bool slot = id < pool.LATER_BASE(); // "not before" ids are skipped, never voided
         try pool.voidLate(one) {
-            if (!late) earlyTicketVoided = true;
-            ++voids;
+            if (slot && !late) earlyTicketVoided = true;
+            if (!slot && pool.voided(id)) earlyTicketVoided = true;
+            if (slot) ++voids;
         } catch {
-            if (late) lateTicketNotVoidable = true;
+            if (late || (!slot && open)) lateTicketNotVoidable = true;
         }
     }
 
@@ -163,7 +186,7 @@ contract Handler is Test {
         address who = actors[actorSeed % actors.length];
         uint256 before = who.balance;
         vm.prank(who);
-        try pool.refundSeed() {
+        try pool.refundSeed(payable(who)) {
             ghostOut += who.balance - before;
         } catch {}
     }
@@ -224,8 +247,8 @@ contract MomentPoolInvariantTest is StdInvariant, PoolFixture {
         assertFalse(handler.lateTicketNotVoidable());
     }
 
-    /// Once finalized, the winners are exactly the closest tickets (checked by brute force), and
-    /// there is always at least one if any ticket was sold.
+    /// Once finalized, the winners are exactly the closest tickets bought before the target
+    /// (checked by brute force), and there is always at least one if any such ticket was sold.
     function invariant_winnersAreExactlyTheClosest() public view {
         if (!pool.finalized()) return;
         uint256 n = handler.idCount();
@@ -233,7 +256,8 @@ contract MomentPoolInvariantTest is StdInvariant, PoolFixture {
         uint256 live;
         for (uint256 i; i < n; ++i) {
             uint256 id = handler.ids(i);
-            if (pool.voided(id)) continue; // bought after the moment was known: can't win
+            if (pool.boughtAt(id) >= pool.target()) continue; // bought after the moment: can't win
+            assertFalse(pool.voided(id));
             ++live;
             uint256 d = pool.distance(id);
             if (d < best) best = d;
@@ -241,7 +265,7 @@ contract MomentPoolInvariantTest is StdInvariant, PoolFixture {
         uint256 winners;
         for (uint256 i; i < n; ++i) {
             uint256 id = handler.ids(i);
-            bool closest = !pool.voided(id) && pool.distance(id) == best;
+            bool closest = pool.boughtAt(id) < pool.target() && pool.distance(id) == best;
             assertEq(pool.isWinner(id), closest);
             if (closest) ++winners;
         }

@@ -21,7 +21,18 @@ One static page (Vite + TypeScript + viem, no UI framework) for the `MomentPool`
   provable block and rebuilds its header, including Glamsterdam's new fields. It then handles
   finalize (the contract finds the winners itself) and claiming, right from your ticket cards.
 - **All guesses:** a leaderboard sorted around the estimated (or actual) moment. Owners link to the
-  explorer, with copy buttons and ENS names on mainnet.
+  explorer, with copy buttons and their names.
+- **Wallet:** one button, top right, the same flow as gwei-names. `connect` opens a list of the
+  wallets found (EIP-6963, then injected ones, then WalletConnect on mainnet); once connected it shows
+  your name or address and opens the account with Disconnect. Actions pressed before connecting open
+  it too, then carry on. The wallet is remembered and restored silently (`eth_accounts`, no popup).
+  WalletConnect uses the gwei-names project by default (`VITE_WALLETCONNECT_PROJECT_ID`); add this
+  site's domain to that project's allowed domains, or set your own.
+- **Names:** addresses show as their `.gwei`, `.wei` or `.eth` name, through
+  [`@1001-digital/ethereum-names`](https://github.com/1001-digital/ethereum-names), read from mainnet
+  whatever chain the pool is on (`src/names.ts`). GNS is asked first, then WNS, then ENS; every
+  reverse record is forward-verified, and only ENSIP-15-normalized names are shown, so look-alikes
+  can't pass as someone else. Display only: a name never decides where money goes.
 
 ## Setup
 
@@ -50,7 +61,7 @@ carry EIP-7702 "sweeper" delegations, so clear them first (`cast rpc anvil_setCo
 `POOL=<address> FROM_BLOCK=<deploy block> npx tsx scripts/demo-market.ts` then posts demo listings
 and offers, and checks that `src/seaport.ts` reads them back exactly.
 
-**Mainnet reads through your own node.** The live gas limit, vote strip, ENS names and ETH/USD
+**Mainnet reads through your own node.** The live gas limit, vote strip, names and ETH/USD
 price always come from mainnet. To read them from a token-protected RPC (e.g. a homelab
 rpc-gateway) without exposing the token, let the dev server proxy them and add the token itself:
 

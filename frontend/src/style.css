@@ -162,9 +162,6 @@ button:disabled { opacity: 0.6; cursor: progress; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.wallets { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
-.wallets.inline { justify-content: center; margin-bottom: 4px; }
-.masthead .secondary { font-size: 14px; padding: 6px 12px; }
 /* Wide screens: the wallet button sits beside the headline's first line instead of on its own row. */
 @media (min-width: 900px) {
   body { position: relative; }
@@ -172,8 +169,47 @@ button:disabled { opacity: 0.6; cursor: progress; }
   .masthead > * { pointer-events: auto; }
   .lead { margin-top: 0; padding-top: 22px; }
 }
-.wallets img { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
-.account { font-size: 14px; }
+
+/* The wallet: one solid button, top right, and a modal listing the wallets (the gwei-names flow). */
+.wallet-btn {
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  background: var(--ink); color: var(--paper); border: 1.5px solid var(--ink); border-radius: 3px; padding: 6px 14px;
+  max-width: min(240px, 60vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wallet-btn:hover { background: color-mix(in oklab, var(--ink), var(--paper) 22%); }
+.wallet-btn.wrong { background: var(--red); border-color: var(--red); color: var(--paper); }
+body.modal-open { overflow: hidden; }
+.wallet-modal {
+  padding: 0; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--paper); color: var(--ink);
+  width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 40px);
+}
+.wallet-modal::backdrop { background: rgb(0 0 0 / 0.6); backdrop-filter: blur(4px); }
+.wm { padding: 20px; }
+.wm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.wm-head h2 { margin: 0; font-size: 17px; font-weight: 700; font-stretch: 112%; }
+.wm-close { font: inherit; font-size: 26px; line-height: 1; background: none; border: none; padding: 0 2px; color: var(--ink); cursor: pointer; }
+.wm-close:hover { opacity: 0.55; }
+.wm-option {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px; padding: 12px;
+  font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+  background: var(--paper); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 3px;
+  transition: background-color 0.15s, color 0.15s;
+}
+.wm-option:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+.wm-option:disabled { cursor: progress; opacity: 0.5; }
+.wm-option.busy { opacity: 1; }
+.wm-option.wm-center { justify-content: center; }
+.wm-option.wm-disconnect { border-color: var(--red); color: var(--red); }
+.wm-option.wm-disconnect:hover:not(:disabled) { background: var(--red); color: var(--paper); }
+.wm-icon { width: 24px; height: 24px; display: grid; place-items: center; font-size: 20px; flex: none; }
+.wm-icon img { width: 24px; height: 24px; border-radius: 5px; }
+.wm-status { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.wm-card { margin-top: 8px; padding: 12px; border: 1.5px solid var(--ink); border-radius: 3px; }
+.wm-card-title { font-weight: 700; }
+.wm-name { font-size: 17px; margin-top: 4px; }
+.wm-addr { font-size: 13px; color: var(--muted); word-break: break-all; margin-top: 4px; }
+.wm-empty { margin: 12px 0 4px; text-align: center; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .wm-option { transition: none; } }
 .error { color: var(--red); margin: 8px 0 0; font-size: 14px; }
 .note { color: var(--muted); margin: 8px 0 0; font-size: 14px; }
 

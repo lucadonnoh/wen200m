@@ -38,8 +38,9 @@ import { explain } from "./errors";
 import * as f from "./format";
 import { type MarketOrder, MarketIndex, SEAPORT, WETH, asComponents, asOrder, listingParams, offerParams, seaportAbi, wethAbi } from "./seaport";
 import { type Mark, type Model as TunerModel, createTuner } from "./tuner";
+import { createNames } from "./names";
 import { createWheel } from "./wheel";
-import { connect, discover, listen, switchChain, wallets } from "./wallet";
+import { authorized, connect, discover, listen, rediscover, switchChain, walletConnect, wallets } from "./wallet";
 
 // ------------------------------------------------------------------ clients
 
@@ -81,7 +82,11 @@ const S = {
   account: null as Address | null,
   walletChain: null as number | null,
   provider: null as EIP1193Provider | null,
-  choosing: false,
+  walletKey: null as string | null, // which wallet (see wallet.ts), remembered for next time
+  stopListening: null as (() => void) | null,
+  walletModal: false,
+  connecting: null as string | null, // the wallet whose prompt is open
+  detecting: false,
   after: null as string | null, // an action (e.g. "buy") to carry on with once the wallet is connected and on the right chain
   // Settling.
   crossing: null as { number: bigint; timestamp: bigint } | null,
@@ -95,13 +100,14 @@ const S = {
   pending: new Set<string>(), // one pending state, error and note per action
   errors: new Map<string, string>(),
   notes: new Map<string, string>(),
-  ens: new Map<string, string | null>(),
+  names: new Map<string, string | null>(), // address -> its .gwei / .wei / .eth name (see names.ts)
   seenIds: null as Set<bigint> | null, // tickets already announced, for the "new guess" toast
   // The market: live Seaport listings (ETH) and offers (WETH) on our tickets.
   market: [] as MarketOrder[],
   seenOrders: null as Set<string> | null, // orders already announced
   form: null as "sell" | "offer" | null, // the trade form open under the dial
-  late: [] as bigint[], // tickets bought at or after the proven crossing, not yet voided
+  late: [] as bigint[], // tickets bought at or after the proven crossing: they can't win
+  lateSlots: [] as bigint[], // late slots still in the winner search: each costs finalize() gas
 };
 
 const index = POOL ? new TicketIndex(client, POOL, cfg.DEPLOY_BLOCK) : null;
@@ -130,7 +136,7 @@ async function refresh() {
     if (market) {
       try {
         await market.sync(live.blockNumber);
-        await market.check(live.blockTime, (id) => index.tickets.get(id)?.owner ?? null, movable);
+        await market.check(live.blockTime, (id) => index.tickets.get(id)?.owner ?? null, tradable);
         S.market = market.live;
         announceOrders();
       } catch {
@@ -144,6 +150,10 @@ async function refresh() {
       S.crossingCheckedAt = Date.now();
       S.crossing = await findEarliestCrossing(client, st.threshold, st.startTime);
     }
+    if (S.crossing && S.crossing.timestamp >= st.deadline) S.crossing = null; // the pool rejects those proofs
+    // A 200M block is on chain but nobody has proven it yet. The contract still sells, but a ticket
+    // bought now is late: it can't win, and its money stays in the pot. Stop offering them.
+    if (S.crossing && live.crossingTime === 0n) live.salesOpen = false;
 
     if (live.finalized) {
       const ids = new Set([...closest().map((t) => t.id), ...mine().map((t) => t.id)]);
@@ -151,7 +161,9 @@ async function refresh() {
     }
 
     // After a proof: which tickets were bought at or after the moment (and aren't voided yet)?
-    S.late = live.crossingTime !== 0n && !live.finalized ? await lateTickets(live.crossingTime) : [];
+    const lt = live.crossingTime !== 0n && !live.finalized ? await lateTickets() : { late: [], slots: [] };
+    S.late = lt.late;
+    S.lateSlots = lt.slots;
 
     // Timestamps for the latest guesses ("3m ago").
     const missing = latest(6).map((t) => t.block).filter((b) => !S.blockTimes.has(b));
@@ -220,14 +232,17 @@ function distance(t: Ticket): bigint | null {
 }
 
 /** After finalization: the tickets with the smallest distance. */
+/** The winning tickets, as the pool found them at finalization. Not simply the closest guesses:
+ *  a ticket bought after the 200M block can't win, however close it is. */
 function closest(): Ticket[] {
-  if (!S.live?.finalized) return [];
-  let best: bigint | null = null;
-  for (const t of tickets()) {
-    const d = distance(t)!;
-    if (best === null || d < best) best = d;
-  }
-  return tickets().filter((t) => distance(t) === best);
+  const live = S.live;
+  if (!live?.finalized) return [];
+  const LATER = 1n << 64n;
+  return tickets().filter((t) =>
+    t.id >= LATER
+      ? live.laterWins && t.id - LATER <= live.laterCounted
+      : (live.belowWins && t.id === live.winningSlotBelow) || (live.aboveWins && t.id === live.winningSlotAbove),
+  );
 }
 
 function canClaim(t: Ticket): boolean {
@@ -401,26 +416,47 @@ async function buyCart() {
   }
 }
 
-async function lateTickets(crossing: bigint): Promise<bigint[]> {
+/** Tickets bought at or after the proven 200M block (the pool skips them when it finalizes), and
+ *  the late slots nobody has voided yet. */
+async function lateTickets(): Promise<{ late: bigint[]; slots: bigint[] }> {
   const all = tickets();
-  if (!all.length) return [];
+  if (!all.length) return { late: [], slots: [] };
   const r = await client.multicall({
     multicallAddress: "0xcA11bde05977b3631167028862bE2a173976CA11",
     allowFailure: true,
     contracts: all.flatMap((t) => [
-      { address: POOL!, abi: poolAbi, functionName: "boughtAt", args: [t.id] } as const,
+      { address: POOL!, abi: poolAbi, functionName: "isLate", args: [t.id] } as const,
       { address: POOL!, abi: poolAbi, functionName: "voided", args: [t.id] } as const,
     ]),
   });
-  return all
-    .filter((_, i) => r[2 * i].status === "success" && BigInt(r[2 * i].result as unknown as bigint) >= crossing && r[2 * i + 1].result === false)
-    .map((t) => t.id);
+  const late: bigint[] = [];
+  const slots: bigint[] = [];
+  all.forEach((t, i) => {
+    if (r[2 * i].status !== "success" || r[2 * i].result !== true) return;
+    late.push(t.id);
+    if (t.id < 1n << 64n && r[2 * i + 1].result === false) slots.push(t.id);
+  });
+  return { late, slots };
 }
 
+// finalize() steps past each late slot above the moment, at ~3-6k gas apiece: a pile of thousands
+// could push it past the 16.78M transaction cap. Voiding takes them out of the search first.
+const LATE_SLOTS_WORTH_CLEARING = 1_000; // ~6.3M gas to walk at worst (one per word); finalize() also stops early when a closer guess sits below
+const VOID_GAS_BUDGET = 12_000_000n; // under the 16.78M cap, with room for a wallet's padding
+
 async function voidLate() {
-  const ids = [...S.late];
-  if (!ids.length) return;
-  await run("void", `${plural(ids.length, "late ticket", "late tickets")} voided.`, async (account) => {
+  if (!S.lateSlots.length) return;
+  await run("void", "Late tickets cleared.", async (account) => {
+    // Size the batch from an estimate rather than a fixed count (gas prices for storage change
+    // between forks): start big, halve until it fits the budget.
+    let ids = S.lateSlots.slice(0, 2_000);
+    for (;;) {
+      const gas = await client
+        .estimateContractGas({ account, address: POOL!, abi: poolAbi, functionName: "voidLate", args: [ids] })
+        .catch(() => null);
+      if ((gas !== null && gas <= VOID_GAS_BUDGET) || ids.length === 1) break;
+      ids = ids.slice(0, Math.ceil(ids.length / 2));
+    }
     const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "voidLate", args: [ids] });
     return walletClient(account).writeContract(request);
   });
@@ -455,24 +491,146 @@ function fail(key: string, msg: string) {
   render();
 }
 
-async function connectWith(provider: EIP1193Provider) {
-  S.choosing = false;
+// ------------------------------------------------------------------ wallet (the gwei-names flow)
+// One button, top right: "connect" opens a modal listing the wallets found; once connected it shows
+// the name or address, and opens the same modal with the account and Disconnect. Actions pressed
+// before connecting open it too, then carry on. The wallet is remembered and restored silently.
+
+const WALLET_KEY = "wen200m:wallet";
+const remember = (key: string | null) => {
   try {
+    if (key) localStorage.setItem(WALLET_KEY, key);
+    else localStorage.removeItem(WALLET_KEY);
+  } catch {}
+};
+const remembered = () => {
+  try {
+    return localStorage.getItem(WALLET_KEY);
+  } catch {
+    return null;
+  }
+};
+// A phone wallet can't reach a local test chain, so WalletConnect is offered on mainnet only.
+const withWc = cfg.CHAIN_ID === 1 && !!cfg.WALLETCONNECT_PROJECT_ID;
+const wcOptions = () => ({
+  projectId: cfg.WALLETCONNECT_PROJECT_ID,
+  chainId: cfg.CHAIN_ID,
+  rpcUrl: cfg.RPC_URL,
+  name: "wen 200M?",
+  description: "Guess when Ethereum's gas limit first hits 200M",
+});
+const modal = () => $("wallet-modal") as HTMLDialogElement;
+
+function adopt(key: string, provider: EIP1193Provider, account: Address, chainId: number) {
+  S.stopListening?.();
+  S.provider = provider;
+  S.account = account;
+  S.walletChain = chainId;
+  S.walletKey = key;
+  S.stopListening = listen(provider, {
+    accounts: (a) => {
+      if (!a[0]) return disconnect();
+      S.account = a[0];
+      refresh();
+    },
+    chain: (id) => {
+      S.walletChain = id;
+      render();
+    },
+  });
+  remember(key);
+}
+
+async function openWalletModal() {
+  S.walletModal = true;
+  S.errors.delete("wallet");
+  document.body.classList.add("modal-open");
+  if (!modal().open) modal().showModal();
+  renderWalletModal();
+  if (!S.account && !wallets(false).length) {
+    S.detecting = true;
+    renderWalletModal();
+    await rediscover();
+    S.detecting = false;
+    renderWalletModal();
+  }
+}
+
+/** `cancel`: the person closed it, so whatever they were about to do is off. */
+function closeWalletModal(cancel = false) {
+  if (cancel) {
+    S.after = null;
+    S.connecting = null; // a wallet prompt that never answers mustn't leave the list stuck
+  }
+  S.walletModal = false;
+  document.body.classList.remove("modal-open");
+  if (modal().open) modal().close();
+}
+
+async function connectWith(key: string) {
+  if (S.connecting) return;
+  const w = wallets(withWc).find((x) => x.key === key);
+  if (!w) return;
+  S.connecting = key;
+  S.errors.delete("wallet");
+  renderWalletModal();
+  try {
+    if (S.walletKey === "walletconnect") await (S.provider as unknown as { disconnect?: () => Promise<void> })?.disconnect?.().catch(() => {});
+    // WalletConnect shows its own QR code, which must not sit under this modal.
+    if (!w.provider) closeWalletModal();
+    const provider = w.provider ?? (await walletConnect(wcOptions()))!;
     const { account, chainId } = await connect(provider);
-    S.provider = provider;
-    S.account = account;
-    S.walletChain = chainId;
-    listen(provider, {
-      accounts: (a) => { S.account = a[0] ?? null; refresh(); },
-      chain: (id) => { S.walletChain = id; render(); },
-    });
-    S.errors.delete("wallet");
+    adopt(key, provider, account, chainId);
+    S.connecting = null;
+    closeWalletModal();
+    if (chainId !== cfg.CHAIN_ID) {
+      try {
+        await switchChain(provider, cfg.CHAIN_ID);
+        S.walletChain = cfg.CHAIN_ID;
+      } catch {} // stays connected: the wallet button says so, and the next action asks again
+    }
     refresh();
     if (S.after) await carryOn();
   } catch (e) {
-    fail(S.after ?? "wallet", explain(e));
-    S.after = null;
+    S.connecting = null;
+    const msg = explain(e);
+    await openWalletModal();
+    S.errors.set("wallet", msg);
+    renderWalletModal();
   }
+}
+
+function disconnect() {
+  S.stopListening?.();
+  S.stopListening = null;
+  if (S.walletKey === "walletconnect") void (S.provider as unknown as { disconnect?: () => Promise<void> })?.disconnect?.().catch(() => {});
+  S.provider = null;
+  S.account = null;
+  S.walletChain = null;
+  S.walletKey = null;
+  remember(null);
+  closeWalletModal(true);
+  render();
+  refresh();
+}
+
+/** Reconnects the wallet used last time, if it still shares an account with the site. No popup. */
+async function restoreWallet() {
+  const key = remembered();
+  if (!key) return;
+  try {
+    let provider: EIP1193Provider | null = null;
+    if (key === "walletconnect") provider = withWc ? await walletConnect(wcOptions(), true) : null;
+    else {
+      await rediscover(300);
+      provider = wallets(false).find((w) => w.key === key)?.provider ?? null;
+    }
+    const got = provider && (await authorized(provider));
+    if (!provider || !got) return remember(null);
+    if (S.account) return; // connected by hand meanwhile
+    adopt(key, provider, got.account, got.chainId);
+    refresh();
+  } catch {}
 }
 
 /** After connecting from an action's button: switch chain if needed, then do what was asked. */
@@ -492,23 +650,23 @@ async function carryOn() {
   }
 }
 
-/** Starts connecting. From the masthead the wallet list opens there; from an action, under its button. */
+/** An action pressed before connecting: the wallet modal, then the action. */
 function startConnect(after: string | null) {
   S.after = after;
-  const key = after ?? "wallet";
-  S.errors.delete(key);
-  const ws = wallets();
-  if (ws.length === 0) return fail(key, "No browser wallet found. Install one, then reload.");
-  if (ws.length === 1) return void connectWith(ws[0].provider);
-  S.choosing = !S.choosing;
-  render();
+  if (after) S.errors.delete(after.split(":")[0] === "buy" ? "buy" : after);
+  void openWalletModal();
 }
 
 async function onClick(act: string, el?: HTMLElement) {
   const [verb, arg] = act.split(":");
   switch (verb) {
     case "connect":
+    case "wallet":
       return startConnect(null);
+    case "wallet-close":
+      return closeWalletModal(true);
+    case "disconnect":
+      return disconnect();
     case "ready": {
       // An action's button pressed before the wallet is ready: connect or switch first, then carry on.
       const after = el?.dataset.after ?? null;
@@ -517,12 +675,16 @@ async function onClick(act: string, el?: HTMLElement) {
       return carryOn();
     }
     case "choose":
-      return connectWith(wallets().find((w) => w.info.uuid === arg)!.provider);
+      return connectWith(arg);
     case "switch":
       try {
         await switchChain(S.provider!, cfg.CHAIN_ID);
+        S.walletChain = cfg.CHAIN_ID;
+        closeWalletModal();
+        render();
       } catch (e) {
-        fail("wallet", explain(e));
+        S.errors.set("wallet", explain(e));
+        renderWalletModal();
       }
       return;
     case "tune": {
@@ -602,22 +764,34 @@ function txLink(hash: Hash): string {
 }
 
 function addr(a: string): string {
-  if (!S.ens.has(a) && cfg.CHAIN_ID === 1) lookupEns(a);
-  const name = S.ens.get(a);
+  const name = nameOf(a);
   const label = name ? f.esc(name) : f.short(a);
   return explorer ? `<a href="${explorer}/address/${a}" target="_blank" rel="noopener">${label}</a>` : label;
 }
 
-const ensQueue = new Set<string>();
-function lookupEns(a: string) {
-  S.ens.set(a, null);
-  ensQueue.add(a);
-  if (ensQueue.size === 1) {
+/** An address's name (.gwei, .wei or .eth), looked up on first sight; null until then, or if none. */
+function nameOf(a: string): string | null {
+  if (!S.names.has(a)) lookupName(a);
+  return S.names.get(a) ?? null;
+}
+
+const lookupNames = createNames(cfg.MAINNET_RPC_URL);
+const nameQueue = new Set<string>();
+function lookupName(a: string) {
+  S.names.set(a, null);
+  nameQueue.add(a);
+  if (nameQueue.size === 1) {
     setTimeout(async () => {
-      const batch = [...ensQueue];
-      ensQueue.clear();
+      const batch = [...nameQueue];
+      nameQueue.clear();
       await Promise.all(
-        batch.map(async (x) => S.ens.set(x, await mainnetClient.getEnsName({ address: x as Address }).catch(() => null))),
+        batch.map(async (x) => {
+          try {
+            S.names.set(x, await lookupNames(x as Address));
+          } catch {
+            setTimeout(() => S.names.delete(x), 60_000); // the RPC failed: try again later
+          }
+        }),
       );
       render();
     }, 300);
@@ -636,14 +810,7 @@ function action(key: string, label: string, busy: string): string {
 function feedback(key: string): string {
   const err = S.errors.get(key);
   const note = S.notes.get(key);
-  const choose = S.choosing && S.after === key ? `<div class="wallets inline">${walletButtons()}</div>` : "";
-  return `${choose}${err ? `<p class="error">${f.esc(err)}</p>` : ""}${note ? `<p class="note">${note}</p>` : ""}`;
-}
-
-function walletButtons(): string {
-  return wallets()
-    .map((w) => `<button type="button" class="secondary" data-act="choose:${f.esc(w.info.uuid)}">${w.info.icon ? `<img src="${f.esc(w.info.icon)}" alt="">` : ""}${f.esc(w.info.name)}</button>`)
-    .join("");
+  return `${err ? `<p class="error">${f.esc(err)}</p>` : ""}${note ? `<p class="note">${note}</p>` : ""}`;
 }
 
 function notBefore(): string {
@@ -662,15 +829,48 @@ function guessLabel(t: Ticket): string {
 // ------------------------------------------------------------------ sections
 
 function renderWallet() {
-  const el = $("wallet");
-  if (!S.account) {
-    const list = S.choosing && S.after === null ? walletButtons() : `<button class="secondary" data-act="connect">Connect wallet</button>`;
-    el.innerHTML = `<div class="wallets">${list}</div>${feedback("wallet")}`;
-    return;
+  const a = S.account;
+  const wrong = !!a && S.walletChain !== cfg.CHAIN_ID;
+  const label = !a ? "connect" : wrong ? "wrong network" : (nameOf(a) ?? f.short(a));
+  setHTML("wallet", `<button type="button" class="wallet-btn${wrong ? " wrong" : ""}" data-act="wallet" aria-haspopup="dialog">${f.esc(label)}</button>`);
+}
+
+function renderWalletModal() {
+  if (!S.walletModal) return;
+  const a = S.account;
+  const err = S.errors.get("wallet");
+  let body: string;
+  if (a) {
+    const name = nameOf(a);
+    const wrong = S.walletChain !== cfg.CHAIN_ID;
+    body = `<div class="wm-card">
+        <div class="wm-card-title">Connected${S.walletKey === "walletconnect" ? " via WalletConnect" : ""}</div>
+        ${name ? `<div class="wm-name">${f.esc(name)}</div>` : ""}
+        <div class="wm-addr">${a}</div>
+      </div>
+      ${wrong ? `<button type="button" class="wm-option wm-center" data-act="switch">Switch to ${f.esc(chain.name)}</button>` : ""}
+      <button type="button" class="wm-option wm-center wm-disconnect" data-act="disconnect">Disconnect</button>`;
+  } else {
+    const ws = wallets(withWc);
+    body = ws.length
+      ? ws
+          .map((w) => {
+            const busy = S.connecting === w.key;
+            const icon = w.info.icon ? `<img src="${f.esc(w.info.icon)}" alt="">` : w.emoji;
+            return `<button type="button" class="wm-option${busy ? " busy" : ""}" data-act="choose:${f.esc(w.key)}" ${S.connecting ? "disabled" : ""}>
+              <span class="wm-icon" aria-hidden="true">${icon}</span><span class="wm-label">${f.esc(w.info.name)}</span>${busy ? `<span class="wm-status"><span class="spinner"></span>Check your wallet</span>` : ""}
+            </button>`;
+          })
+          .join("")
+      : `<p class="wm-empty">${S.detecting ? "Detecting wallets…" : `No wallet found. Install a browser wallet${withWc ? " or use WalletConnect" : ""}, then reload.`}</p>`;
   }
-  const wrong = S.walletChain !== cfg.CHAIN_ID;
-  el.innerHTML = `<div class="wallets">${wrong ? `<button class="secondary" data-act="switch">Switch to ${chain.name}</button>` : ""}<span class="account">${f.esc(S.ens.get(S.account) ?? f.short(S.account))}</span></div>${feedback("wallet")}`;
-  if (!S.ens.has(S.account) && cfg.CHAIN_ID === 1) lookupEns(S.account);
+  setHTML(
+    "wallet-modal",
+    `<div class="wm">
+      <div class="wm-head"><h2 id="wm-title">${a ? "Wallet" : "Connect wallet"}</h2><button type="button" class="wm-close" data-act="wallet-close" aria-label="Close">&times;</button></div>
+      ${body}${err ? `<p class="error">${f.esc(err)}</p>` : ""}
+    </div>`,
+  );
 }
 
 /** "60M" while validators jostle around a target (59.94M is noise); one decimal once it really climbs. */
@@ -790,16 +990,33 @@ function countUp(from: bigint, to: bigint) {
 
 /** Shrinks the stakes line if a big pot would overflow it (like the hero's fit). */
 let stakesChars = "";
+let stakesWatch: ResizeObserver | null = null;
 function fitStakes(force = false) {
   const el = document.getElementById("tally");
   const pot = document.getElementById("s-pot");
-  if (!el || !pot) return;
-  const chars = `${pot.textContent}|${el.clientWidth}`;
+  const ticket = document.getElementById("s-ticket");
+  if (!el || !pot || !ticket) return;
+  // The ticket's live decimals are filled in by an animation frame, between renders: refit when
+  // either number changes size (the key below stops this from looping).
+  if (!stakesWatch) {
+    stakesWatch = new ResizeObserver(() => fitStakes());
+    stakesWatch.observe(ticket);
+    stakesWatch.observe(pot);
+  }
+  // The ticket's live decimals change every frame but keep their length; in ETH (no dollar price
+  // yet) the ticket is the wide part, so its length counts too.
+  const chars = `${pot.textContent}|${ticket.textContent?.length}|${el.clientWidth}`;
   if (!force && chars === stakesChars) return;
   stakesChars = chars;
+  let fit = 1;
   el.style.setProperty("--fit", "1");
-  const over = el.scrollWidth / Math.max(1, el.clientWidth);
-  if (over > 1) el.style.setProperty("--fit", String(Math.max(0.5, 0.98 / over)));
+  // Gaps and the arrow don't scale with the type, so measure again after each shrink.
+  for (let i = 0; i < 3; i++) {
+    const over = el.scrollWidth / Math.max(1, el.clientWidth);
+    if (over <= 1) break;
+    fit = Math.max(0.4, (fit * 0.98) / over);
+    el.style.setProperty("--fit", String(fit));
+  }
 }
 
 /** "Ticket price doubles every week: $1.69 by Dec 6", or where it stops once the climb is about to end. */
@@ -838,6 +1055,8 @@ function renderNews() {
       news = live.crossingTime !== 0n && live.crossingTime < st.deadline ? `Hit 200M at ${f.utc(live.target)}.` : `No 200M before ${f.day(st.deadline)}.`;
     } else if (live.crossingTime !== 0n) {
       news = `Hit 200M at ${f.utc(live.crossingTime)}. Final in ${f.duration(live.finalizeAt - t)}.`;
+    } else if (S.crossing) {
+      news = `Hit 200M at ${f.utc(S.crossing.timestamp)}. Waiting for someone to prove it.`;
     }
   }
   if (!news && S.trend?.eta != null && S.blocks.at(-1)!.gasLimit < MAINNET_THRESHOLD) news = `Climbing. At this pace, 200M around ${f.utc(S.trend.eta)}.`;
@@ -953,8 +1172,7 @@ function buildTunerModel(): TunerModel | null {
   const marks: Mark[] = stakes().map((s) => {
     const mine = !!me && s.tickets.some((t) => t.owner.toLowerCase() === me);
     const owner = s.tickets[0].owner;
-    if (cfg.CHAIN_ID === 1 && !S.ens.has(owner)) lookupEns(owner);
-    const who = s.at === deadline ? `${s.tickets.length} not before` : mine ? "you" : S.ens.get(owner) ?? f.short(owner);
+    const who = s.at === deadline ? `${s.tickets.length} not before` : mine ? "you" : nameOf(owner) ?? f.short(owner);
     const listed = s.at === deadline ? undefined : listingOf(s.tickets[0].id);
     return { at: s.at, who, mine, n: s.tickets.length, sale: listed ? usdOrEth(listed.price) : undefined };
   });
@@ -1110,14 +1328,13 @@ function renderPick() {
 
 // ------------------------------------------------------------------ the market (Seaport)
 
-/** Whether the pool lets a ticket change hands now: always before finalization, then only unclaimed winners. */
-/** The pool's transfer rule: free before the result is known, frozen from the first proof (or the
- *  deadline) until finalization, then only unclaimed winners. */
-function movable(id: bigint): boolean {
+/** Whether tickets can trade on a marketplace now. The pool's transfer rule: free before the result
+ *  is known, frozen from the first proof (or the deadline) until finalization. After it only an
+ *  unclaimed winner moves, and only by its owner's own hand, so no marketplace order fills. */
+function tradable(): boolean {
   const live = S.live;
   const st = S.statics;
-  if (!live || !st) return false;
-  if (live.finalized) return closest().some((t) => t.id === id) && !S.flags.get(id)?.claimed;
+  if (!live || !st || live.finalized) return false;
   return live.crossingTime === 0n && now() < st.deadline;
 }
 
@@ -1145,7 +1362,7 @@ function moneyText(wei: bigint): string {
 
 /** The buttons (and the price shown) for a slot someone owns. */
 function trade(id: bigint, owner: Address): { buttons: string; price: string } {
-  if (!movable(id)) return { buttons: "", price: "" }; // frozen: the result is all but known
+  if (!tradable()) return { buttons: "", price: "" }; // frozen: the result is all but known
   const listing = listingOf(id);
   const offer = bestOfferOf(id);
   const price = listing ? `<span class="pay-eth">${f.ethNum(listing.price)}<span class="unit">ETH</span></span><span class="pay-usd">${S.usd === null ? "" : usdOrEth(listing.price)}</span>` : "";
@@ -1352,7 +1569,7 @@ function marketStub(o: MarketOrder): string {
   if (isMe(o.maker)) btn = `<button type="button" class="secondary" data-act="cancel:${o.hash}">Cancel</button>`;
   else if (sale) btn = action(`fill:${o.hash}`, "Buy", "Buying…");
   else if (owner && isMe(owner)) btn = action(`accept:${o.hash}`, "Accept", "Accepting…");
-  const who = isMe(o.maker) ? "you" : S.ens.get(o.maker) ?? f.short(o.maker);
+  const who = isMe(o.maker) ? "you" : nameOf(o.maker) ?? f.short(o.maker);
   const sticker = `<span class="tk-sticker${sale ? "" : " offer"}"><span><small>${sale ? "FOR SALE" : "OFFER"}</small>${usdOrEth(o.price)}</span></span>`;
   return `<div class="tk-wrap">${sticker}<article class="tk ${sale ? "sale" : "want"}">
       <button type="button" class="tk-face" data-act="tune:${g}" aria-label="Show ${f.esc(f.utc(g))} on the dial">
@@ -1518,16 +1735,21 @@ function renderResolve() {
 
   if (!live.finalized) {
     const c = S.crossing;
-    if (c && (live.crossingTime === 0n || c.timestamp < live.crossingTime)) {
+    // A first proof is refused once the pool can finalize without one (deadline + NO_PROOF_DELAY).
+    const provable = live.crossingTime !== 0n ? c && c.timestamp < live.crossingTime : t < st.deadline + st.noProofDelay;
+    if (c && provable) {
       parts.push(`<p>Block ${c.number} hit ${f.gas(st.threshold)} at ${f.utc(c.timestamp)}.</p>`);
       parts.push(`<div class="actions">${action("prove", "Prove it", "Proving…")}</div>${feedback("prove")}`);
     }
     // Tickets bought at or after the proven moment can't win: anyone voids them before finalizing.
     if (live.crossingTime !== 0n && S.late.length) {
       parts.push(`<p>${plural(S.late.length, "ticket was", "tickets were")} bought after the 200M block, when the moment was already known. ${S.late.length === 1 ? "It" : "They"} can't win.</p>`);
-      parts.push(`<div class="actions">${action("void", `Void ${S.late.length === 1 ? "it" : "them"}`, "Voiding…")}</div>${feedback("void")}`);
+      if (S.lateSlots.length >= LATE_SLOTS_WORTH_CLEARING) {
+        parts.push(`<p>That many make finalizing cost more gas than one transaction allows. Clear them first (as many per transaction as fit).</p>`);
+        parts.push(`<div class="actions">${action("void", "Clear them", "Clearing…")}</div>${feedback("void")}`);
+      }
     }
-    const ready = live.crossingTime !== 0n ? t >= live.finalizeAt : t >= st.deadline + st.finalizationDelay;
+    const ready = live.crossingTime !== 0n ? t >= live.finalizeAt : t >= st.deadline + st.noProofDelay;
     if (ready) parts.push(`<div class="actions">${action("finalize", "Finalize", "Finalizing…")}</div>${feedback("finalize")}`);
   } else {
     // Winners were found on-chain when the pool finalized; each one claims from their ticket.
@@ -1700,6 +1922,7 @@ function renderFoot() {
 function render() {
   pruneCart();
   renderWallet();
+  renderWalletModal();
   renderHero();
   renderStrip();
   renderTally();
@@ -1849,7 +2072,16 @@ function stacked(x: number, digits: number, prefix = ""): string {
 }
 
 discover(render);
+// The wallet modal closes on Esc (the dialog's own cancel) and on a click outside it.
+modal().addEventListener("cancel", (e) => {
+  e.preventDefault();
+  closeWalletModal(true);
+});
+modal().addEventListener("click", (e) => {
+  if (e.target === modal()) closeWalletModal(true);
+});
 render();
+void restoreWallet();
 refreshBlocks();
 refreshUsd();
 setInterval(refreshUsd, 60_000);

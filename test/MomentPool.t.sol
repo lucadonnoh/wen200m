@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {LibString} from "solady/utils/LibString.sol";
 import {Base64} from "solady/utils/Base64.sol";
 import {MomentPool} from "../src/MomentPool.sol";
@@ -316,14 +316,52 @@ contract MomentPoolTest is PoolFixture {
         pool.proveCrossing(h);
     }
 
+    /// A crossing just before the deadline that nobody proved within 24h can still be proven while
+    /// its block is in the history window (~27h); finalizing without a proof waits that out, so the
+    /// two never race.
+    function test_noProof_finalizationWaitsOutTheProofWindow() public {
+        uint256 slot = _buy(alice, DEADLINE - 2 hours);
+        uint256 later = _buyLater(bob);
+        vm.warp(DEADLINE + 25 hours);
+        vm.expectRevert(MomentPool.NotFinalizable.selector);
+        pool.finalize(); // 24h after the deadline is no longer enough
+        _prove(200_000_000, uint64(DEADLINE - 2 hours)); // the late proof still lands
+        vm.warp(pool.finalizeAt());
+        pool.finalize();
+        assertTrue(pool.isWinner(slot));
+        assertFalse(pool.isWinner(later));
+        assertEq(pool.NO_PROOF_DELAY(), 30 hours);
+    }
+
+    /// From deadline + NO_PROOF_DELAY the pool can finalize without a proof, so a first proof is
+    /// refused from then on, however stretched the history window is (empty slots). An earlier block
+    /// can still replace an existing proof: that pool finalizes at finalizeAt instead.
+    function test_noProof_firstProofsCloseWhenFinalizingWithoutOneOpens() public {
+        _buy(alice, DEADLINE - 2 hours);
+        vm.warp(DEADLINE + 30 hours);
+        bytes memory h = _header(200_000_000, uint64(DEADLINE - 2 hours));
+        vm.expectRevert(MomentPool.ProofWindowClosed.selector);
+        pool.proveCrossing(h);
+        vm.warp(DEADLINE + 30 hours - 1);
+        _prove(200_000_000, uint64(DEADLINE - 1 hours)); // a first proof in the last second
+        vm.warp(DEADLINE + 31 hours);
+        _prove(200_000_000, uint64(DEADLINE - 2 hours)); // an earlier block still replaces it
+        assertEq(pool.crossingTime(), DEADLINE - 2 hours);
+        vm.expectRevert(MomentPool.NotFinalizable.selector);
+        pool.finalize(); // with a proof, it's finalizeAt that counts
+        vm.warp(pool.finalizeAt());
+        pool.finalize();
+        assertEq(pool.target(), DEADLINE - 2 hours);
+    }
+
     function test_noCrossing_laterTicketsShareThePot() public {
         uint256 l1 = _buyLater(alice);
         uint256 l2 = _buyLater(bob);
         uint256 close = _buy(carol, DEADLINE - 1 hours);
-        vm.warp(DEADLINE + 24 hours - 1);
+        vm.warp(DEADLINE + 30 hours - 1);
         vm.expectRevert(MomentPool.NotFinalizable.selector);
         pool.finalize();
-        vm.warp(DEADLINE + 24 hours);
+        vm.warp(DEADLINE + 30 hours);
         pool.finalize();
         assertEq(pool.target(), DEADLINE);
         assertTrue(pool.isWinner(l1));
@@ -358,7 +396,7 @@ contract MomentPoolTest is PoolFixture {
         uint256 a = _buyLater(alice);
         uint256 b = _buyLater(bob);
         uint256 c = _buyLater(carol);
-        vm.warp(DEADLINE + 24 hours);
+        vm.warp(DEADLINE + 30 hours);
         pool.finalize();
         assertEq(pool.winnerCount(), 3);
         vm.prank(alice);
@@ -476,16 +514,16 @@ contract MomentPoolTest is PoolFixture {
         vm.deal(dave, 1 ether);
         vm.prank(dave);
         pool.seed{value: 1 ether}();
-        vm.warp(DEADLINE + 24 hours);
+        vm.warp(DEADLINE + 30 hours);
         pool.finalize();
         vm.expectEmit(true, false, false, true, address(pool));
-        emit MomentPool.SeedRefunded(dave, 1 ether);
+        emit MomentPool.SeedRefunded(dave, dave, 1 ether);
         vm.prank(dave);
-        pool.refundSeed();
+        pool.refundSeed(payable(dave));
         assertEq(dave.balance, 1 ether);
         vm.prank(dave);
         vm.expectRevert(MomentPool.NothingToRefund.selector);
-        pool.refundSeed();
+        pool.refundSeed(payable(dave));
     }
 
     function test_refundSeed_notWhenTicketsSold() public {
@@ -496,7 +534,51 @@ contract MomentPoolTest is PoolFixture {
         _settle(CROSSING);
         vm.prank(dave);
         vm.expectRevert(MomentPool.NothingToRefund.selector);
-        pool.refundSeed();
+        pool.refundSeed(payable(dave));
+    }
+
+    /// If every ticket sold was bought late, nobody can win: the seeders take their jackpot back
+    /// (the late tickets' money stays in the contract). No void needed.
+    function test_refundSeed_whenEveryTicketIsLate() public {
+        vm.deal(dave, 10 ether);
+        vm.prank(dave);
+        pool.seed{value: 10 ether}();
+        vm.warp(CROSSING + 12);
+        uint256 late = _buy(alice, CROSSING + 8 days); // bought in the block after the crossing
+        _buyLater(bob);
+        vm.warp(CROSSING + 1 hours);
+        _prove(200_000_000, CROSSING);
+        vm.prank(dave);
+        vm.expectRevert(MomentPool.NotFinalized.selector);
+        pool.refundSeed(payable(dave));
+        vm.warp(block.timestamp + 24 hours);
+        pool.finalize();
+        assertEq(pool.winnerCount(), 0);
+        vm.prank(alice);
+        vm.expectRevert(MomentPool.NotWinner.selector);
+        pool.claim(late);
+        uint256 before = address(pool).balance;
+        vm.prank(dave);
+        pool.refundSeed(payable(dave));
+        assertEq(dave.balance, 10 ether);
+        assertEq(address(pool).balance, before - 10 ether);
+    }
+
+    /// A seeder that can't receive ETH (a contract without a receive function) sends its refund elsewhere.
+    function test_refundSeed_toAnotherAddress() public {
+        NoReceive sponsor = new NoReceive();
+        vm.deal(address(sponsor), 2 ether);
+        sponsor.seed(pool, 2 ether);
+        vm.warp(DEADLINE + 30 hours);
+        pool.finalize();
+        vm.expectRevert(); // can't take ETH itself
+        sponsor.refund(pool, payable(address(sponsor)));
+        vm.prank(dave);
+        vm.expectRevert(MomentPool.NothingToRefund.selector);
+        pool.refundSeed(payable(dave)); // only your own seed
+        sponsor.refund(pool, payable(carol));
+        assertEq(carol.balance, 2 ether);
+        assertEq(pool.seedOf(address(sponsor)), 0);
     }
 
     /// Whatever the buy times and slots, exactly the closest tickets end up winning.
@@ -524,7 +606,7 @@ contract MomentPoolTest is PoolFixture {
             _settle(crossing);
         } else {
             // No 200M block before the deadline: the target is the deadline itself.
-            vm.warp(DEADLINE + 24 hours);
+            vm.warp(DEADLINE + 30 hours);
             pool.finalize();
         }
         order; // (kept for the fuzz signature; nothing is submitted any more)
@@ -608,7 +690,7 @@ contract MomentPoolTest is PoolFixture {
     }
 
     function test_finalize_withNoTickets_hasNoWinners() public {
-        vm.warp(DEADLINE + 24 hours);
+        vm.warp(DEADLINE + 30 hours);
         pool.finalize();
         assertEq(pool.winnerCount(), 0);
         assertEq(pool.bestDistance(), type(uint256).max);
@@ -718,22 +800,202 @@ contract MomentPoolTest is PoolFixture {
         pool.voidLate(ids);
     }
 
-    /// A "not before" ticket bought after the crossing doesn't get a share either.
-    function test_voidLate_laterTicketsToo() public {
-        uint256 l1 = _buyLater(alice);
+    /// A sniper buys right after the real crossing, then proves a later block so their ticket isn't
+    /// late yet. Once the real crossing is proven, even in the window's last second and with
+    /// finalize() in the same block, the sniper's slot can't win: finalize() skips late slots itself.
+    function test_finalize_skipsLateSlotsNobodyVoided() public {
+        uint256 honest = _buy(alice, CROSSING - 9 days);
         vm.warp(CROSSING + 12);
-        uint256 l2 = _buyLater(bob); // the moment is already on-chain, not yet proven
+        uint256 sniped = _buy(bob, CROSSING + 7 days + 12); // 7 days from the moment: closer than alice
+        uint256 sniped2 = _buy(bob, CROSSING + 7 days + 24);
+        vm.warp(CROSSING + 2 hours);
+        _prove(200_000_000, CROSSING + 1 hours);
+        assertFalse(pool.isLate(sniped)); // bought before the proven block
+        vm.warp(pool.finalizeAt());
+        _prove(200_000_000, CROSSING); // the real crossing, at the last moment
+        assertTrue(pool.isLate(sniped));
+        pool.finalize(); // same block, nobody voided anything
+        assertTrue(pool.isWinner(honest));
+        assertFalse(pool.isWinner(sniped));
+        assertFalse(pool.isWinner(sniped2));
+        assertEq(pool.winnerCount(), 1);
+        assertEq(pool.winningSlotBelow(), honest);
+        assertFalse(pool.aboveWins());
+    }
+
+    /// Late slots are skipped until the first slot bought in time, however far above the target.
+    function test_finalize_skipsLateSlotsUpToAnHonestOneAbove() public {
+        uint256 far = _buy(alice, CROSSING + 30 days);
+        vm.warp(CROSSING + 12);
+        _buy(bob, CROSSING + 7 days + 12);
+        _buy(bob, CROSSING + 7 days + 12 + 256 * 12); // the next 256-slot word
+        vm.warp(CROSSING + 1 hours);
+        _prove(200_000_000, CROSSING);
+        vm.warp(block.timestamp + 24 hours);
+        pool.finalize();
+        assertTrue(pool.isWinner(far));
+        assertEq(pool.winnerCount(), 1);
+    }
+
+    /// A refund to the zero address would burn the seed: refused.
+    function test_refundSeed_rejectsZeroRecipient() public {
+        vm.deal(dave, 1 ether);
+        vm.prank(dave);
+        pool.seed{value: 1 ether}();
+        vm.warp(DEADLINE + 30 hours);
+        pool.finalize();
+        vm.prank(dave);
+        vm.expectRevert(MomentPool.NoRecipient.selector);
+        pool.refundSeed(payable(address(0)));
+        assertEq(pool.seedOf(dave), 1 ether);
+    }
+
+    /// Late slots a week or more above the moment can't beat an honest guess an hour below it, so
+    /// finalize() stops at the first one instead of walking the whole pile.
+    function test_finalize_stopsAtALatePileWhenSomethingIsCloser() public {
+        uint256 honest = _buy(alice, CROSSING - 1 hours);
+        vm.warp(CROSSING + 12);
+        uint64[] memory pile = new uint64[](200);
+        for (uint256 i; i < pile.length; ++i) {
+            pile[i] = slotAt(CROSSING + 8 days + i * 300 * 12); // one per 256-slot word: the costliest walk
+        }
+        uint256 p = pool.price() * pile.length;
+        vm.deal(bob, p);
+        vm.prank(bob);
+        pool.buyMany{value: p}(pile);
+        vm.warp(CROSSING + 1 hours);
+        _prove(200_000_000, CROSSING);
+        vm.warp(block.timestamp + 24 hours);
+        vm.cool(address(pool)); // measure with cold storage, as on chain
+        uint256 before = gasleft();
+        pool.finalize();
+        uint256 used = before - gasleft();
+        assertLt(used, 300_000, "walked the pile");
+        assertTrue(pool.isWinner(honest));
+        assertEq(pool.winnerCount(), 1);
+    }
+
+    /// An in-time slot past a late pile, exactly as far above as the honest slot is below, still
+    /// ties: the walk only stops at a late slot that's at least as far as the best below.
+    function test_finalize_tieBeyondALatePile() public {
+        uint256 below = _buy(alice, CROSSING - 10 days);
+        uint256 above = _buy(carol, CROSSING + 10 days);
+        vm.warp(CROSSING + 12);
+        uint256 late1 = _buy(bob, CROSSING + 7 days + 12);
+        uint256 late2 = _buy(bob, CROSSING + 9 days);
+        vm.warp(CROSSING + 1 hours);
+        _prove(200_000_000, CROSSING);
+        vm.warp(block.timestamp + 24 hours);
+        pool.finalize();
+        assertTrue(pool.isWinner(below));
+        assertTrue(pool.isWinner(above));
+        assertFalse(pool.isWinner(late1));
+        assertFalse(pool.isWinner(late2));
+        assertEq(pool.winnerCount(), 2);
+        assertEq(pool.bestDistance(), 10 days);
+    }
+
+    /// The stop boundary, pinned: a late slot one slot short of the distance below doesn't stop the
+    /// walk, so an in-time slot exactly that far above still ties...
+    function test_finalize_walkPastALateSlotJustShortOfTheBound() public {
+        uint256 below = _buy(alice, CROSSING - 10 days);
+        uint256 above = _buy(carol, CROSSING + 10 days);
+        vm.warp(CROSSING + 12);
+        uint256 late = _buy(bob, CROSSING + 10 days - 12);
+        vm.warp(CROSSING + 1 hours);
+        _prove(200_000_000, CROSSING);
+        vm.warp(block.timestamp + 24 hours);
+        pool.finalize();
+        assertTrue(pool.isWinner(below));
+        assertTrue(pool.isWinner(above));
+        assertFalse(pool.isWinner(late));
+        assertEq(pool.winnerCount(), 2);
+    }
+
+    /// ...and a late slot exactly that far stops it: the in-time slot one further can't win.
+    function test_finalize_stopAtALateSlotOnTheBound() public {
+        uint256 below = _buy(alice, CROSSING - 10 days);
+        uint256 beyond = _buy(carol, CROSSING + 10 days + 12);
+        vm.warp(CROSSING + 12);
+        uint256 late = _buy(bob, CROSSING + 10 days);
+        vm.warp(CROSSING + 1 hours);
+        _prove(200_000_000, CROSSING);
+        vm.warp(block.timestamp + 24 hours);
+        pool.finalize();
+        assertTrue(pool.isWinner(below));
+        assertFalse(pool.isWinner(beyond));
+        assertFalse(pool.isWinner(late));
+        assertEq(pool.winnerCount(), 1);
+        assertFalse(pool.aboveWins());
+    }
+
+    /// A void only clears the slot's bit in the winner search: no storage slot is created, so voids
+    /// stay cheap even where new state is priced high (Glamsterdam). "Not before" ids are skipped.
+    function test_voidLate_createsNoNewStorage() public {
+        vm.warp(CROSSING + 12);
+        uint256[] memory ids = new uint256[](6);
+        // Five late slots in separate 256-slot words, and one "not before" ticket.
+        for (uint256 i; i < 5; ++i) {
+            ids[i] = _buy(bob, CROSSING + 8 days + i * 300 * 12);
+        }
+        ids[5] = _buyLater(bob);
+        vm.warp(CROSSING + 1 hours);
+        _prove(200_000_000, CROSSING);
+        vm.startStateDiffRecording();
+        pool.voidLate(ids);
+        Vm.AccountAccess[] memory diff = vm.stopAndReturnStateDiff();
+        uint256 writes;
+        for (uint256 i; i < diff.length; ++i) {
+            for (uint256 j; j < diff[i].storageAccesses.length; ++j) {
+                Vm.StorageAccess memory a = diff[i].storageAccesses[j];
+                if (!a.isWrite || a.reverted) continue;
+                ++writes;
+                assertTrue(a.previousValue != bytes32(0), "a void created a storage slot");
+            }
+        }
+        assertGt(writes, 0);
+        for (uint256 i; i < 5; ++i) {
+            assertTrue(pool.voided(ids[i]));
+        }
+        assertFalse(pool.voided(ids[5])); // "not before" tickets aren't voided, just never counted
+        assertTrue(pool.isLate(ids[5]));
+    }
+
+    function test_transferable_falseForMissingTickets() public view {
+        assertFalse(pool.transferable(12345));
+        assertFalse(pool.transferable(pool.LATER_BASE() + 1));
+    }
+
+    /// "Not before" tickets bought after the crossing don't get a share either, voided or not.
+    function test_finalize_countsOnlyLaterTicketsBoughtInTime() public {
+        uint256 l1 = _buyLater(alice);
+        uint256 l2 = _buyLater(carol);
+        vm.warp(CROSSING); // in the crossing block itself
+        uint256 l3 = _buyLater(bob);
+        vm.warp(CROSSING + 12);
+        uint256 l4 = _buyLater(bob);
+        uint256 l5 = _buyLater(dave);
         vm.warp(CROSSING + 1 hours);
         _prove(200_000_000, CROSSING);
         uint256[] memory ids = new uint256[](1);
-        ids[0] = l2;
-        pool.voidLate(ids);
-        assertEq(pool.laterVoided(), 1);
+        ids[0] = l4;
+        pool.voidLate(ids); // voiding one changes nothing
         vm.warp(block.timestamp + 24 hours);
         pool.finalize();
         assertTrue(pool.isWinner(l1));
-        assertFalse(pool.isWinner(l2));
-        assertEq(pool.winnerCount(), 1);
+        assertTrue(pool.isWinner(l2));
+        assertFalse(pool.isWinner(l3));
+        assertFalse(pool.isWinner(l4));
+        assertFalse(pool.isWinner(l5));
+        assertEq(pool.laterCounted(), 2);
+        assertEq(pool.winnerCount(), 2);
+        uint256 pot = address(pool).balance;
+        vm.prank(alice);
+        pool.claim(l1);
+        assertEq(alice.balance, pot / 2);
+        vm.prank(bob);
+        vm.expectRevert(MomentPool.NotWinner.selector);
+        pool.claim(l3);
     }
 
     /// From the first proof until finalization nothing moves; a stale offer can't buy a ticket that
@@ -764,7 +1026,7 @@ contract MomentPoolTest is PoolFixture {
         vm.prank(alice);
         vm.expectRevert(MomentPool.NotTransferable.selector);
         pool.transferFrom(alice, bob, l);
-        vm.warp(DEADLINE + 24 hours);
+        vm.warp(DEADLINE + 30 hours);
         pool.finalize();
         vm.prank(alice);
         pool.transferFrom(alice, bob, l);
@@ -781,8 +1043,12 @@ contract MomentPoolTest is PoolFixture {
         vm.expectRevert(MomentPool.BadConfig.selector);
         new MomentPool(c);
 
+        // The winner search reads one summary word per 65,536-slot group: at most 512 groups.
         c = _config();
-        c.slotSeconds = 1; // ~180M slots in the season: too many summary groups for finalize()
+        uint256 firstGroup = ((c.startTime - GENESIS) / SLOT) >> 16;
+        c.deadline = uint64(GENESIS + (((firstGroup + 512) << 16) - 1) * SLOT + 1); // last slot ends group 512
+        new MomentPool(c);
+        c.deadline += SLOT; // one more slot spills into a 513th group
         vm.expectRevert(MomentPool.BadConfig.selector);
         new MomentPool(c);
     }
@@ -811,6 +1077,80 @@ contract MomentPoolTest is PoolFixture {
 
     /// Review finding: a claimed winner looked like an unclaimed one, so it could be sold after
     /// its share was paid. The status is in the metadata now.
+    /// After finalization a winner moves only by its owner's own hand: approvals and operators
+    /// (and so marketplace orders) made before the result can't move it.
+    function test_afterFinalization_onlyTheOwnerMovesAWinner() public {
+        uint256 a = _buy(alice, CROSSING);
+        vm.startPrank(alice);
+        pool.approve(bob, a);
+        pool.setApprovalForAll(carol, true);
+        vm.stopPrank();
+        _settle(CROSSING);
+        assertTrue(pool.transferable(a));
+        vm.prank(bob);
+        vm.expectRevert(MomentPool.NotTransferable.selector);
+        pool.transferFrom(alice, bob, a);
+        vm.prank(carol);
+        vm.expectRevert(MomentPool.NotTransferable.selector);
+        pool.safeTransferFrom(alice, carol, a);
+        vm.prank(alice);
+        pool.transferFrom(alice, dave, a);
+        uint256 pot = address(pool).balance;
+        vm.prank(dave);
+        pool.claim(a);
+        assertEq(dave.balance, pot);
+    }
+
+    /// A block whose own gas limit qualifies proves itself, with no header (forge's default block
+    /// gas limit is 2^30 - 1, above 200M).
+    function test_proveCrossingNow_recordsTheCurrentBlock() public {
+        uint256 early = _buy(alice, CROSSING + 5 days);
+        vm.warp(CROSSING);
+        vm.roll(900_000);
+        uint256 same = _buy(bob, CROSSING + 8 days); // earlier in the same block
+        assertGe(block.gaslimit, 200_000_000);
+        vm.expectEmit(true, false, false, true, address(pool));
+        emit MomentPool.CrossingProven(900_000, CROSSING, block.gaslimit, address(this));
+        pool.proveCrossingNow();
+        assertEq(pool.crossingTime(), CROSSING);
+        assertEq(pool.crossingBlock(), 900_000);
+        assertEq(pool.finalizeAt(), CROSSING + pool.FINALIZATION_DELAY());
+        assertFalse(pool.salesOpen());
+        assertTrue(pool.isLate(same));
+        assertFalse(pool.isLate(early));
+        vm.expectRevert(MomentPool.NotEarlier.selector);
+        pool.proveCrossingNow(); // the current block is never earlier than a proven one
+        _prove(200_000_000, CROSSING - 12); // but an earlier header still replaces it
+        assertEq(pool.crossingTime(), CROSSING - 12);
+    }
+
+    function test_proveCrossingNow_needsAQualifyingBlock() public {
+        MomentPool.Config memory c = _config();
+        c.threshold = 2_000_000_000; // above forge's block gas limit
+        MomentPool p = new MomentPool(c);
+        vm.warp(CROSSING);
+        vm.expectRevert(MomentPool.BelowThreshold.selector);
+        p.proveCrossingNow();
+        vm.warp(DEADLINE);
+        vm.expectRevert(MomentPool.AfterDeadline.selector);
+        pool.proveCrossingNow();
+    }
+
+    function test_tokenURI_showsPurchaseTimeAndVoid() public {
+        vm.warp(CROSSING + 12);
+        uint256 late = _buy(alice, CROSSING + 8 days);
+        assertTrue(
+            LibString.contains(
+                _json(late),
+                string.concat('"bought","display_type":"date","value":', LibString.toString(CROSSING + 12), "}")
+            )
+        );
+        assertTrue(LibString.contains(_json(late), '"status","value":"in play"'));
+        vm.warp(CROSSING + 1 hours);
+        _prove(200_000_000, CROSSING);
+        assertTrue(LibString.contains(_json(late), '"status","value":"void: bought after the moment"')); // before finalizing too
+    }
+
     function test_tokenURI_showsWinnerAndClaimedStatus() public {
         uint256 a = _buy(alice, CROSSING);
         uint256 b = _buy(bob, CROSSING + 5 days);
@@ -882,11 +1222,16 @@ contract MomentPoolForkTest is Test {
         // Not makeAddr("alice"): its private key is public, and on mainnet it has an EIP-7702 sweeper delegation.
         address alice = address(uint160(uint256(keccak256("moment-pool fork test player"))));
         assertEq(alice.code.length, 0);
+        // The fork is 400 blocks after the real header, so buy at a time before it: a ticket bought
+        // after the crossing block is late and can't win.
+        uint256 forkTime = block.timestamp;
+        vm.warp(FIXTURE_TS - 1 hours);
         uint256 p = pool.price();
         vm.deal(alice, p);
         vm.prank(alice);
         uint64 slot = uint64((block.timestamp + 7 days - 1_606_824_023) / 12 + 1);
         uint256 id = pool.buy{value: p}(slot);
+        vm.warp(forkTime);
 
         pool.proveCrossing(vm.parseBytes(vm.readFile("test/fixtures/header_26520819.hex")));
         assertEq(pool.crossingBlock(), FIXTURE);
@@ -902,5 +1247,48 @@ contract MomentPoolForkTest is Test {
         vm.prank(alice);
         pool.claim(id);
         assertEq(alice.balance, pot);
+    }
+
+    /// On a real mainnet block, `proveCrossingNow` reads the block's own gas limit (60M here).
+    function test_fork_proveCrossingNow() public {
+        string memory url = vm.envOr("MAINNET_RPC_URL", string(""));
+        if (bytes(url).length == 0) {
+            vm.skip(true);
+            return;
+        }
+        vm.createSelectFork(url, FIXTURE + 400);
+        assertEq(block.gaslimit, 60_000_000);
+        MomentPool.Config memory c = MomentPool.Config({
+            name: "wen 60M?",
+            symbol: "WEN60M",
+            threshold: 60_000_001,
+            startTime: FIXTURE_TS - 1 days,
+            deadline: FIXTURE_TS + 365 days + 1,
+            minHorizon: 7 days,
+            doublingPeriod: 7 days,
+            basePrice: 0.0005 ether,
+            capTime: FIXTURE_TS + 60 days,
+            genesisTime: 1_606_824_023,
+            slotSeconds: 12
+        });
+        MomentPool above = new MomentPool(c);
+        vm.expectRevert(MomentPool.BelowThreshold.selector);
+        above.proveCrossingNow();
+        c.threshold = 60_000_000;
+        MomentPool at = new MomentPool(c);
+        at.proveCrossingNow();
+        assertEq(at.crossingBlock(), FIXTURE + 400);
+        assertEq(at.crossingTime(), block.timestamp);
+    }
+}
+
+/// A sponsor contract with no way to receive ETH.
+contract NoReceive {
+    function seed(MomentPool pool, uint256 amount) external {
+        pool.seed{value: amount}();
+    }
+
+    function refund(MomentPool pool, address payable to) external {
+        pool.refundSeed(to);
     }
 }
