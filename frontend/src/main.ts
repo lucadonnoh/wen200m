@@ -1,0 +1,1862 @@
+import "./style.css";
+import {
+  type Address,
+  type Chain,
+  type EIP1193Provider,
+  type Hash,
+  type PublicClient,
+  formatEther,
+  parseEther,
+  zeroHash,
+  createPublicClient,
+  createWalletClient,
+  custom,
+  defineChain,
+  http,
+} from "viem";
+import { foundry, hoodi, mainnet, sepolia } from "viem/chains";
+import { poolAbi } from "./abi";
+import * as cfg from "./config";
+import {
+  type BlockLite,
+  type Live,
+  type Statics,
+  type Ticket,
+  type Trend,
+  TicketIndex,
+  blockRange,
+  ethUsd,
+  findEarliestCrossing,
+  rawHeader,
+  readLive,
+  readStatics,
+  readTicketFlags,
+  trendFrom,
+  votes,
+} from "./chain";
+import { explain } from "./errors";
+import * as f from "./format";
+import { type MarketOrder, MarketIndex, SEAPORT, WETH, asComponents, asOrder, listingParams, offerParams, seaportAbi, wethAbi } from "./seaport";
+import { type Mark, type Model as TunerModel, createTuner } from "./tuner";
+import { createWheel } from "./wheel";
+import { connect, discover, listen, switchChain, wallets } from "./wallet";
+
+// ------------------------------------------------------------------ clients
+
+const CHAINS: Record<number, Chain> = { 1: mainnet, 11155111: sepolia, 560048: hoodi, 31337: foundry };
+const chain =
+  CHAINS[cfg.CHAIN_ID] ??
+  defineChain({
+    id: cfg.CHAIN_ID,
+    name: `Chain ${cfg.CHAIN_ID}`,
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: { default: { http: [cfg.RPC_URL] } },
+  });
+// Public RPCs such as drpc reject batches of more than a few calls.
+const client = createPublicClient({ chain, transport: http(cfg.RPC_URL, { batch: { batchSize: 3 } }), pollingInterval: cfg.POLL_MS }) as PublicClient;
+const mainnetClient = (
+  cfg.CHAIN_ID === 1
+    ? client
+    : createPublicClient({ chain: mainnet, transport: http(cfg.MAINNET_RPC_URL, { batch: { batchSize: 3 } }), pollingInterval: cfg.POLL_MS })
+) as PublicClient;
+const explorer = cfg.EXPLORERS[cfg.CHAIN_ID];
+const POOL = cfg.POOL;
+const DAY = 86_400;
+const MAINNET_THRESHOLD = 200_000_000n; // for the hero before the pool's own threshold has loaded
+
+// ------------------------------------------------------------------ state
+
+type Flags = { winner: boolean; claimed: boolean };
+type Pick = number | "later" | null; // a beacon slot, the shared "not before" ticket, or nothing yet
+
+const S = {
+  statics: null as Statics | null,
+  live: null as Live | null,
+  usd: null as number | null,
+  loadError: null as string | null,
+  // Mainnet, always: the subject of the game.
+  blocks: [] as BlockLite[],
+  trend: null as Trend | null,
+  // Wallet.
+  account: null as Address | null,
+  walletChain: null as number | null,
+  provider: null as EIP1193Provider | null,
+  choosing: false,
+  after: null as string | null, // an action (e.g. "buy") to carry on with once the wallet is connected and on the right chain
+  // Settling.
+  crossing: null as { number: bigint; timestamp: bigint } | null,
+  crossingCheckedAt: 0,
+  flags: new Map<bigint, Flags>(),
+  blockTimes: new Map<bigint, number>(), // pool-chain block -> timestamp, for "3m ago"
+  // UI.
+  showAll: false,
+  pick: null as Pick,
+  cart: [] as number[], // slots picked to buy together in one transaction, earliest first
+  pending: new Set<string>(), // one pending state, error and note per action
+  errors: new Map<string, string>(),
+  notes: new Map<string, string>(),
+  ens: new Map<string, string | null>(),
+  seenIds: null as Set<bigint> | null, // tickets already announced, for the "new guess" toast
+  // The market: live Seaport listings (ETH) and offers (WETH) on our tickets.
+  market: [] as MarketOrder[],
+  seenOrders: null as Set<string> | null, // orders already announced
+  form: null as "sell" | "offer" | null, // the trade form open under the dial
+  late: [] as bigint[], // tickets bought at or after the proven crossing, not yet voided
+};
+
+const index = POOL ? new TicketIndex(client, POOL, cfg.DEPLOY_BLOCK) : null;
+const market = POOL ? new MarketIndex(client, POOL, cfg.DEPLOY_BLOCK) : null;
+const $ = (id: string) => document.getElementById(id)!;
+const now = () => BigInt(Math.floor(Date.now() / 1000));
+const dayOf = (ts: bigint | number) => Math.floor(Number(ts) / DAY) * DAY;
+const plural = (n: number | bigint, one: string, many: string) => `${n.toLocaleString("en-US")} ${n == 1 ? one : many}`;
+
+// ------------------------------------------------------------------ data: the pool
+
+let refreshing = false;
+let indexReady = false; // the tuner waits for the guesses, so it opens in the right place
+
+async function refresh() {
+  if (!POOL || !index || refreshing) return;
+  refreshing = true;
+  try {
+    S.statics ??= await readStatics(client, POOL);
+    const st = S.statics;
+    const live = await readLive(client, POOL);
+    S.live = live;
+    await index.sync(live.blockNumber);
+    indexReady = true;
+    announceNewGuesses();
+    if (market) {
+      try {
+        await market.sync(live.blockNumber);
+        await market.check(live.blockTime, (id) => index.tickets.get(id)?.owner ?? null, movable);
+        S.market = market.live;
+        announceOrders();
+      } catch {
+        // The market is extra: if reading it fails, the game still works. Try again next time.
+      }
+    }
+
+    // Near 200M, look for the earliest provable crossing block on the pool's chain (at most once a minute).
+    const near = live.gasLimit * 100n >= st.threshold * 99n;
+    if (!live.finalized && near && Date.now() - S.crossingCheckedAt > 60_000) {
+      S.crossingCheckedAt = Date.now();
+      S.crossing = await findEarliestCrossing(client, st.threshold, st.startTime);
+    }
+
+    if (live.finalized) {
+      const ids = new Set([...closest().map((t) => t.id), ...mine().map((t) => t.id)]);
+      S.flags = await readTicketFlags(client, POOL, [...ids]);
+    }
+
+    // After a proof: which tickets were bought at or after the moment (and aren't voided yet)?
+    S.late = live.crossingTime !== 0n && !live.finalized ? await lateTickets(live.crossingTime) : [];
+
+    // Timestamps for the latest guesses ("3m ago").
+    const missing = latest(6).map((t) => t.block).filter((b) => !S.blockTimes.has(b));
+    await Promise.all(
+      [...new Set(missing)].map(async (b) => S.blockTimes.set(b, Number((await client.getBlock({ blockNumber: b })).timestamp))),
+    );
+    S.loadError = null;
+  } catch (e) {
+    S.loadError = explain(e);
+  } finally {
+    refreshing = false;
+    render();
+  }
+}
+
+// ------------------------------------------------------------------ data: mainnet blocks
+
+let fetchingBlocks = false;
+
+async function refreshBlocks(tip?: bigint) {
+  if (fetchingBlocks) return;
+  fetchingBlocks = true;
+  try {
+    const head = tip ?? (await mainnetClient.getBlockNumber({ cacheTime: 0 }));
+    const have = S.blocks.at(-1)?.number;
+    const from = have !== undefined && head - have < BigInt(cfg.STRIP_BLOCKS) ? have + 1n : head - BigInt(cfg.STRIP_BLOCKS) + 1n;
+    if (from > head) return;
+    const fresh = await blockRange(mainnetClient, from, head);
+    S.blocks = [...S.blocks.filter((b) => b.number < from), ...fresh].slice(-cfg.STRIP_BLOCKS);
+    S.trend = trendFrom(S.blocks, S.statics?.threshold ?? MAINNET_THRESHOLD);
+    newBlockAt = Date.now();
+    render();
+  } catch {
+    // Public RPC hiccup: keep what we have and try again on the next block.
+  } finally {
+    fetchingBlocks = false;
+  }
+}
+let newBlockAt = 0;
+
+async function refreshUsd() {
+  S.usd = await ethUsd(mainnetClient, cfg.ETH_USD_FEED);
+  render();
+}
+
+// ------------------------------------------------------------------ derived
+
+function tickets(): Ticket[] {
+  return index ? index.list() : [];
+}
+
+function mine(): Ticket[] {
+  const a = S.account?.toLowerCase();
+  return a ? tickets().filter((t) => t.owner.toLowerCase() === a) : [];
+}
+
+/** The most recently bought tickets (ids are slots now, so order by block). */
+function latest(n: number): Ticket[] {
+  return [...tickets()].sort((a, b) => (a.block !== b.block ? (a.block > b.block ? -1 : 1) : a.id > b.id ? -1 : 1)).slice(0, n);
+}
+
+function distance(t: Ticket): bigint | null {
+  if (!S.live?.finalized) return null;
+  const d = t.guess - S.live.target;
+  return d < 0n ? -d : d;
+}
+
+/** After finalization: the tickets with the smallest distance. */
+function closest(): Ticket[] {
+  if (!S.live?.finalized) return [];
+  let best: bigint | null = null;
+  for (const t of tickets()) {
+    const d = distance(t)!;
+    if (best === null || d < best) best = d;
+  }
+  return tickets().filter((t) => distance(t) === best);
+}
+
+function canClaim(t: Ticket): boolean {
+  const live = S.live;
+  const fl = S.flags.get(t.id);
+  return !!live?.finalized && !!fl?.winner && !fl.claimed;
+}
+
+/** Earliest moment a new guess may name, with 10 minutes of slack for the transaction to land. */
+function earliestGuess(): number {
+  return Number(now() + S.statics!.minHorizon) + 600;
+}
+
+/** The chain's mark: the actual moment once proven, otherwise the estimate from the current climb. */
+function chainMoment(): { ts: number; kind: "moment" | "estimate" } | null {
+  const live = S.live;
+  if (live?.finalized) return { ts: Number(live.target), kind: "moment" };
+  if (live && live.crossingTime !== 0n) return { ts: Number(live.crossingTime), kind: "moment" };
+  if (S.trend?.eta != null) return { ts: S.trend.eta, kind: "estimate" };
+  return null;
+}
+
+/** Ticket price in ETH at unix time t, same formula as the contract (for the live meter and the curve). */
+function priceAt(t: number): number {
+  const st = S.statics!;
+  const base = Number(st.basePrice) / 1e18;
+  if (t <= Number(st.startTime)) return base;
+  if (t >= Number(st.capTime)) return Number(st.maxPrice) / 1e18;
+  return base * 2 ** ((t - Number(st.startTime)) / Number(st.doublingPeriod));
+}
+
+// ------------------------------------------------------------------ actions
+
+async function run(key: string, done: string, send: (account: Address) => Promise<Hash>) {
+  if (S.pending.has(key) || !S.account) return;
+  S.pending.add(key);
+  S.errors.delete(key);
+  S.notes.delete(key);
+  render();
+  try {
+    const hash = await send(S.account);
+    S.notes.set(key, "Submitted. Waiting for confirmation…");
+    render();
+    const receipt = await client.waitForTransactionReceipt({ hash });
+    if (receipt.status !== "success") throw new Error("The transaction reverted.");
+    S.notes.set(key, `${done} ${txLink(hash)}`);
+    await refresh();
+  } catch (e) {
+    S.errors.set(key, explain(e));
+    S.notes.delete(key);
+  } finally {
+    S.pending.delete(key); // always release, even if the wallet request was rejected
+    render();
+  }
+}
+
+function walletClient(account: Address) {
+  return createWalletClient({ account, chain, transport: custom(S.provider!) });
+}
+
+// Every ticket is a beacon slot: one block time, owned by one person. The tuner's needle picks one.
+const slotTime = (slot: number) => cfg.BEACON_GENESIS + slot * cfg.SLOT_SECONDS;
+const slotAt = (ts: number) => Math.ceil((ts - cfg.BEACON_GENESIS) / cfg.SLOT_SECONDS);
+
+/** The slot under the needle, or null for the "not before" ticket / nothing yet. */
+function pickedSlot(): number | null {
+  return typeof S.pick === "number" ? S.pick : null;
+}
+
+function pickedGuess(): number | null {
+  const st = S.statics;
+  if (!st || S.pick === null) return null;
+  return S.pick === "later" ? Number(st.deadline) : slotTime(S.pick);
+}
+
+/** Who owns a slot, if anyone (from the indexed Bought/Transfer events). */
+function slotOwner(slot: number): Address | null {
+  return index?.tickets.get(BigInt(slot))?.owner ?? null;
+}
+
+function nextFreeSlot(from: number): number {
+  let s = from;
+  while (slotOwner(s) && s < from + 10_000) s++;
+  return s;
+}
+
+/** The tuner reports its needle: a slot, or past the deadline, the shared "not before" ticket. */
+function onTune(t: number) {
+  const st = S.statics;
+  if (!st) return;
+  const slot = Math.round((t - cfg.BEACON_GENESIS) / cfg.SLOT_SECONDS);
+  const pick: Pick = t >= Number(st.deadline) || slotTime(slot) >= Number(st.deadline) ? "later" : slot;
+  if (pick === S.pick) return;
+  S.form = null;
+  S.pick = pick;
+  S.errors.delete("buy");
+  S.notes.delete("buy");
+  renderPick();
+}
+
+/** Tunes to the first slot at or after ts, or to the shared ticket for the deadline. */
+function tuneTo(ts: number, glide = true) {
+  const st = S.statics;
+  if (!st) return;
+  if (ts >= Number(st.deadline)) return tuner.later();
+  tuner.set(slotTime(slotAt(ts)), glide);
+}
+
+/** Where the needle opens: a shared link's slot, the chain's estimate, the crowd's middle day, or a week in. */
+function startSlot(): number {
+  const st = S.statics!;
+  const deadline = Number(st.deadline);
+  const earliest = earliestGuess();
+  if (S.cart.length) return S.cart[0];
+  const linked = /#slot=(\d+)/.exec(location.hash);
+  if (linked && slotTime(Number(linked[1])) < deadline) return Number(linked[1]);
+  const cm = chainMoment();
+  if (cm && (!S.live?.salesOpen || (cm.ts > earliest && cm.ts < deadline))) return slotAt(cm.ts);
+  const guesses = tickets().map((t) => Number(t.guess)).filter((g) => g >= earliest && g < deadline).sort((a, b) => a - b);
+  const day = guesses.length ? dayOf(guesses[Math.floor(guesses.length / 2)]) : dayOf(earliest + 7 * DAY);
+  return nextFreeSlot(slotAt(Math.max(earliest, day + 12 * 3600 + 11)));
+}
+
+function shareLink(guess: number): string {
+  const when = S.statics && guess === Number(S.statics.deadline) ? `not before ${f.day(guess)}` : f.utc(guess);
+  const text = `wen 200M? My guess for Ethereum's gas limit: ${when}. Closest guess takes the pot.`;
+  const url = `${location.origin}/${S.statics && guess !== Number(S.statics.deadline) ? `#slot=${slotAt(guess)}` : ""}`;
+  return `<a href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}" target="_blank" rel="noopener">Share your guess</a>`;
+}
+
+async function buy() {
+  if (S.cart.length) return buyCart();
+  const st = S.statics!;
+  const picked = pickedGuess();
+  const slot = pickedSlot();
+  if (picked === null) return void fail("buy", "Pick a slot first.");
+  if (S.pick !== "later" && picked < earliestGuess()) return void fail("buy", `Pick a slot after ${f.utc(earliestGuess())}.`);
+  if (S.pick !== "later" && picked >= Number(st.deadline)) return void fail("buy", `That's past ${f.day(st.deadline)}. Pick “${notBefore()}” instead.`);
+  if (slot !== null && slotOwner(slot)) return void fail("buy", "Someone already owns this slot.");
+  await run("buy", `${slot !== null ? `Slot ${slot.toLocaleString("en-US")} is yours.` : "Ticket bought."} ${shareLink(picked)}.`, async (account) => {
+    const live = await readLive(client, POOL!);
+    const value = live.price + live.price / 100n; // 1% headroom; the contract refunds the rest
+    if (slot === null) {
+      const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "buyLater", value });
+      return walletClient(account).writeContract(request);
+    }
+    const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "buy", args: [BigInt(slot)], value });
+    return walletClient(account).writeContract(request);
+  });
+}
+
+/** Every slot in the cart, in one transaction (all or nothing; the contract refunds any excess). */
+async function buyCart() {
+  pruneCart();
+  const slots = [...S.cart];
+  if (!slots.length) return;
+  const n = slots.length;
+  S.notes.delete("cart");
+  await run("buy", `${plural(n, "slot is", "slots are")} yours. ${shareLink(slotTime(slots[0]))}.`, async (account) => {
+    const live = await readLive(client, POOL!);
+    const value = (live.price * BigInt(n) * 101n) / 100n; // 1% headroom
+    const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "buyMany", args: [slots.map(BigInt)], value });
+    return walletClient(account).writeContract(request);
+  });
+  if (!S.errors.has("buy")) {
+    // buyMany skips slots someone else bought first (and refunds them): say how many you got.
+    const me = S.account?.toLowerCase();
+    const got = slots.filter((s) => slotOwner(s)?.toLowerCase() === me).length;
+    if (got < n) S.notes.set("buy", `${got} of ${n} slots are yours. ${n - got === 1 ? "One was" : `${n - got} were`} taken first, and refunded. ${shareLink(slotTime(slots[0]))}.`);
+    setCart([]);
+  }
+}
+
+async function lateTickets(crossing: bigint): Promise<bigint[]> {
+  const all = tickets();
+  if (!all.length) return [];
+  const r = await client.multicall({
+    multicallAddress: "0xcA11bde05977b3631167028862bE2a173976CA11",
+    allowFailure: true,
+    contracts: all.flatMap((t) => [
+      { address: POOL!, abi: poolAbi, functionName: "boughtAt", args: [t.id] } as const,
+      { address: POOL!, abi: poolAbi, functionName: "voided", args: [t.id] } as const,
+    ]),
+  });
+  return all
+    .filter((_, i) => r[2 * i].status === "success" && BigInt(r[2 * i].result as unknown as bigint) >= crossing && r[2 * i + 1].result === false)
+    .map((t) => t.id);
+}
+
+async function voidLate() {
+  const ids = [...S.late];
+  if (!ids.length) return;
+  await run("void", `${plural(ids.length, "late ticket", "late tickets")} voided.`, async (account) => {
+    const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "voidLate", args: [ids] });
+    return walletClient(account).writeContract(request);
+  });
+}
+
+async function prove() {
+  const c = S.crossing;
+  if (!c) return;
+  await run("prove", "200M block proven.", async (account) => {
+    const header = await rawHeader(client, c.number);
+    const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "proveCrossing", args: [header] });
+    return walletClient(account).writeContract(request);
+  });
+}
+
+async function finalize() {
+  await run("finalize", "Pool finalized.", async (account) => {
+    const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "finalize" });
+    return walletClient(account).writeContract(request);
+  });
+}
+
+async function withTicket(key: string, done: string, functionName: "claim", id: bigint) {
+  await run(key, done, async (account) => {
+    const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName, args: [id] });
+    return walletClient(account).writeContract(request);
+  });
+}
+
+function fail(key: string, msg: string) {
+  S.errors.set(key, msg);
+  render();
+}
+
+async function connectWith(provider: EIP1193Provider) {
+  S.choosing = false;
+  try {
+    const { account, chainId } = await connect(provider);
+    S.provider = provider;
+    S.account = account;
+    S.walletChain = chainId;
+    listen(provider, {
+      accounts: (a) => { S.account = a[0] ?? null; refresh(); },
+      chain: (id) => { S.walletChain = id; render(); },
+    });
+    S.errors.delete("wallet");
+    refresh();
+    if (S.after) await carryOn();
+  } catch (e) {
+    fail(S.after ?? "wallet", explain(e));
+    S.after = null;
+  }
+}
+
+/** After connecting from an action's button: switch chain if needed, then do what was asked. */
+async function carryOn() {
+  const next = S.after;
+  if (!next) return;
+  try {
+    if (S.walletChain !== cfg.CHAIN_ID) {
+      await switchChain(S.provider!, cfg.CHAIN_ID);
+      S.walletChain = cfg.CHAIN_ID;
+    }
+    S.after = null;
+    await onClick(next);
+  } catch (e) {
+    S.after = null;
+    fail(next.split(":")[0] === "buy" ? "buy" : next, explain(e));
+  }
+}
+
+/** Starts connecting. From the masthead the wallet list opens there; from an action, under its button. */
+function startConnect(after: string | null) {
+  S.after = after;
+  const key = after ?? "wallet";
+  S.errors.delete(key);
+  const ws = wallets();
+  if (ws.length === 0) return fail(key, "No browser wallet found. Install one, then reload.");
+  if (ws.length === 1) return void connectWith(ws[0].provider);
+  S.choosing = !S.choosing;
+  render();
+}
+
+async function onClick(act: string, el?: HTMLElement) {
+  const [verb, arg] = act.split(":");
+  switch (verb) {
+    case "connect":
+      return startConnect(null);
+    case "ready": {
+      // An action's button pressed before the wallet is ready: connect or switch first, then carry on.
+      const after = el?.dataset.after ?? null;
+      if (!S.account) return startConnect(after);
+      S.after = after;
+      return carryOn();
+    }
+    case "choose":
+      return connectWith(wallets().find((w) => w.info.uuid === arg)!.provider);
+    case "switch":
+      try {
+        await switchChain(S.provider!, cfg.CHAIN_ID);
+      } catch (e) {
+        fail("wallet", explain(e));
+      }
+      return;
+    case "tune": {
+      tuneTo(Number(arg));
+      // From elsewhere on the page, bring the tuner into view.
+      if (el && !el.closest("#tuner")) {
+        const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        $("tuner").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      }
+      return;
+    }
+    case "slot":
+      return tuner.set(slotTime(Number(arg)), true);
+    case "cart-add": {
+      // Add exactly the slot under the needle, and stop the dial there if it was still settling.
+      const slot = pickedSlot();
+      if (slot === null || slotOwner(slot)) return;
+      tuner.set(slotTime(slot));
+      S.notes.delete("cart");
+      return setCart([...S.cart, slot]);
+    }
+    case "cart-del-here": {
+      const slot = pickedSlot();
+      return slot === null ? undefined : setCart(S.cart.filter((s) => s !== slot));
+    }
+    case "cart-del":
+      return setCart(S.cart.filter((s) => s !== Number(arg)));
+    case "form":
+      S.form = S.form === arg ? null : (arg as "sell" | "offer");
+      S.errors.delete("trade");
+      renderPick();
+      if (S.form) (document.getElementById("trade-amount") as HTMLInputElement | null)?.focus();
+      return;
+    case "fill":
+      return fillListing(arg);
+    case "accept":
+      return acceptOffer(arg);
+    case "cancel":
+      return cancelOrder(arg);
+    case "list":
+      return listForSale();
+    case "offer":
+      return makeOffer();
+    case "cart-clear":
+      S.notes.delete("cart");
+      return setCart([]);
+    case "buy":
+      return buy();
+    case "prove":
+      return prove();
+    case "finalize":
+      return finalize();
+    case "void":
+      return voidLate();
+    case "claim":
+      return withTicket(`claim:${arg}`, "Claimed. The ETH is in your wallet.", "claim", BigInt(arg));
+    case "copy":
+      await navigator.clipboard.writeText(arg);
+      S.notes.set("copy", arg);
+      render();
+      setTimeout(() => { S.notes.delete("copy"); render(); }, 1500);
+      return;
+    case "all":
+      S.showAll = !S.showAll;
+      return render();
+    case "mine":
+      return $("mine").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+}
+
+// ------------------------------------------------------------------ rendering helpers
+
+const money = (wei: bigint) => `<strong>${f.eth(wei)}</strong>${f.usd(wei, S.usd)}`;
+
+function txLink(hash: Hash): string {
+  return explorer ? `<a href="${explorer}/tx/${hash}" target="_blank" rel="noopener">View transaction</a>` : "";
+}
+
+function addr(a: string): string {
+  if (!S.ens.has(a) && cfg.CHAIN_ID === 1) lookupEns(a);
+  const name = S.ens.get(a);
+  const label = name ? f.esc(name) : f.short(a);
+  return explorer ? `<a href="${explorer}/address/${a}" target="_blank" rel="noopener">${label}</a>` : label;
+}
+
+const ensQueue = new Set<string>();
+function lookupEns(a: string) {
+  S.ens.set(a, null);
+  ensQueue.add(a);
+  if (ensQueue.size === 1) {
+    setTimeout(async () => {
+      const batch = [...ensQueue];
+      ensQueue.clear();
+      await Promise.all(
+        batch.map(async (x) => S.ens.set(x, await mainnetClient.getEnsName({ address: x as Address }).catch(() => null))),
+      );
+      render();
+    }, 300);
+  }
+}
+
+/** The primary button for an action. It always names the action; without a wallet (or on the wrong
+ *  chain) pressing it connects (or switches) first and then carries on, so "Connect wallet" lives only
+ *  in the masthead. */
+function action(key: string, label: string, busy: string): string {
+  if (!S.account || S.walletChain !== cfg.CHAIN_ID) return `<button type="button" class="primary" data-act="ready" data-after="${key}">${label}</button>`;
+  const pending = S.pending.has(key);
+  return `<button type="button" class="primary" data-act="${key}" ${pending ? "disabled" : ""}>${pending ? `<span class="spinner"></span>${busy}` : label}</button>`;
+}
+
+function feedback(key: string): string {
+  const err = S.errors.get(key);
+  const note = S.notes.get(key);
+  const choose = S.choosing && S.after === key ? `<div class="wallets inline">${walletButtons()}</div>` : "";
+  return `${choose}${err ? `<p class="error">${f.esc(err)}</p>` : ""}${note ? `<p class="note">${note}</p>` : ""}`;
+}
+
+function walletButtons(): string {
+  return wallets()
+    .map((w) => `<button type="button" class="secondary" data-act="choose:${f.esc(w.info.uuid)}">${w.info.icon ? `<img src="${f.esc(w.info.icon)}" alt="">` : ""}${f.esc(w.info.name)}</button>`)
+    .join("");
+}
+
+function notBefore(): string {
+  return S.statics ? `Not before ${f.day(S.statics.deadline)}` : "Not before the deadline";
+}
+
+/** "slot 16,293,599" for slot tickets, "not before" for the shared ones. */
+function ticketName(t: Ticket): string {
+  return t.id >= 1n << 64n ? "not before" : `slot ${t.id.toLocaleString("en-US")}`;
+}
+
+function guessLabel(t: Ticket): string {
+  return S.statics && t.guess === S.statics.deadline ? notBefore() : f.utc(t.guess);
+}
+
+// ------------------------------------------------------------------ sections
+
+function renderWallet() {
+  const el = $("wallet");
+  if (!S.account) {
+    const list = S.choosing && S.after === null ? walletButtons() : `<button class="secondary" data-act="connect">Connect wallet</button>`;
+    el.innerHTML = `<div class="wallets">${list}</div>${feedback("wallet")}`;
+    return;
+  }
+  const wrong = S.walletChain !== cfg.CHAIN_ID;
+  el.innerHTML = `<div class="wallets">${wrong ? `<button class="secondary" data-act="switch">Switch to ${chain.name}</button>` : ""}<span class="account">${f.esc(S.ens.get(S.account) ?? f.short(S.account))}</span></div>${feedback("wallet")}`;
+  if (!S.ens.has(S.account) && cfg.CHAIN_ID === 1) lookupEns(S.account);
+}
+
+/** "60M" while validators jostle around a target (59.94M is noise); one decimal once it really climbs. */
+function limitLabel(gl: bigint): string {
+  return S.trend?.climbing ? f.gas(gl) : `${Math.round(Number(gl) / 1e6)}M`;
+}
+
+/** The headline carries the live limit: "Ethereum's gas limit is 60M." */
+function renderHero() {
+  const last = S.blocks.at(-1);
+  if (last) $("cur").textContent = limitLabel(last.gasLimit);
+}
+
+function renderStrip() {
+  const blocks = S.blocks;
+  if (!blocks.length) return;
+  // The only thing that moves the limit: each block's proposer votes it up, down, or holds it,
+  // by at most 1/1024. Up votes rise above the line in red, down votes hang below it.
+  const bars = blocks.slice(1).map((b, k) => {
+    const prev = blocks[k];
+    const step = Number(prev.gasLimit) / 1024;
+    const delta = Number(b.gasLimit) - Number(prev.gasLimit);
+    const size = Math.min(1, Math.abs(delta) / step);
+    const kind = delta > 0 ? "up" : delta < 0 ? "down" : "hold";
+    const isNew = k === blocks.length - 2 && Date.now() - newBlockAt < 2000;
+    const title = `Block ${b.number.toLocaleString("en-US")}: ${kind === "hold" ? "held" : `voted ${kind}`}, ${f.gas(b.gasLimit)}`;
+    return `<i class="${kind}${isNew ? " new" : ""}" style="--s:${(kind === "hold" ? 0 : Math.max(0.18, size)).toFixed(3)}" title="${title}"></i>`;
+  });
+  $("strip").innerHTML = bars.join("");
+  const v = votes(blocks);
+  const last = blocks.at(-1)!;
+  $("strip-left").innerHTML = `<span class="pulse${Date.now() - newBlockAt < 2000 ? " on" : ""}"></span>Validator votes, last ${v.total} blocks: ${v.up} up, ${v.down} down`;
+  $("strip-right").textContent = S.trend?.climbing
+    ? `Climbing: ${v.up} of the last ${v.total} voted it up`
+    : `Holding at ${limitLabel(last.gasLimit)}, block ${last.number.toLocaleString("en-US")}`;
+}
+
+// The stakes, drawn like the hero: what a ticket costs now ──×N──▶ what the closest guess takes.
+let potShown: bigint | null = null; // the pot as last drawn, so a new ticket counts it up
+let counting = 0;
+
+function renderTally() {
+  const st = S.statics;
+  const live = S.live;
+  const el = $("tally");
+  if (!st || !live) {
+    el.innerHTML = !POOL
+      ? `<p>No pool configured. Set <code>VITE_POOL_ADDRESS</code> (see <code>frontend/.env.example</code>).</p>`
+      : S.loadError ? `<p class="error">${f.esc(S.loadError)}</p>` : "";
+    return;
+  }
+  if (!document.getElementById("s-pot")) {
+    el.innerHTML = `
+      <span class="s-big s-ticket" id="s-ticket"><span data-live="usd"></span><span class="s-name">ticket</span></span>
+      <span class="s-path" aria-hidden="true"><span class="s-label"><b class="s-mult" id="s-mult"></b><span class="s-if">to win</span></span></span>
+      <span class="s-big s-pot" id="s-pot"></span>
+      <span class="s-tag s-ticket-tag">ticket</span>
+      <span class="s-tag s-pot-tag">pot</span>
+      <span class="s-sub s-ticket-sub"><span id="s-ticket-eth"></span></span>
+      <span class="s-sub s-pot-sub" id="s-pot-sub"></span>
+      <span class="s-gain" id="s-gain" hidden></span>`;
+  }
+  const n = live.ticketsSold;
+  const rule = n === 0n ? "Closest guess takes the pot." : n === 1n ? "One guess so far. Closest takes the pot." : `Closest of ${n.toLocaleString("en-US")} guesses takes the pot.`;
+  // Recent activity, when there is some: tap it to see that guess on the dial.
+  const last = latest(1)[0];
+  const at = last ? S.blockTimes.get(last.block) : undefined;
+  const fresh = at !== undefined && Date.now() / 1000 - at < DAY;
+  setHTML("lede", fresh ? `${rule} <button type="button" class="text lede-latest" data-act="tune:${last!.guess}">Last guess ${f.ago(Date.now() / 1000 - at!)}</button>` : rule);
+
+  if (potShown !== null && live.pot > potShown) countUp(potShown, live.pot);
+  else if (!counting) drawPot(Number(live.pot) / 1e18);
+  potShown = live.pot;
+  $("s-pot-sub").innerHTML = S.usd === null ? "" : `${f.ethNum(live.pot)} ETH`;
+
+  // Your position: how much of what's left of the season your slots cover.
+  const yours = mine();
+  const youEl = $("you-line");
+  youEl.hidden = !yours.length;
+  if (yours.length) {
+    const ws = myWindows();
+    const covered = ws.reduce((n, w) => n + w.len, 0);
+    const left = Math.max(1, Number(st.deadline) - Date.now() / 1000);
+    const pct = Math.round((covered / left) * 100);
+    setHTML("you-line", `<button type="button" class="you-btn" data-act="mine">You hold ${plural(yours.length, "slot", "slots")}: <strong>${f.duration(covered)}</strong> of windows, ${pct < 1 ? "under 1" : pct}% of what's left of the season.</button>`);
+  }
+  tickMeters();
+  fitStakes();
+}
+
+function drawPot(eth: number) {
+  $("s-pot").innerHTML = `${S.usd === null ? `${eth.toLocaleString("en-US", { maximumFractionDigits: eth >= 1 ? 2 : 4 })}<span class="unit">ETH</span>` : f.dollarsOf(eth, S.usd)}<span class="s-name">pot</span>`;
+}
+
+/** A new ticket: the pot counts up to its new size, and what it added floats off it. */
+function countUp(from: bigint, to: bigint) {
+  const a = Number(from) / 1e18;
+  const b = Number(to) / 1e18;
+  const gain = $("s-gain");
+  gain.textContent = `+${S.usd === null ? `${f.ethNum(to - from)} ETH` : f.dollarsOf(b - a, S.usd)}`;
+  gain.hidden = false;
+  gain.classList.remove("show");
+  void gain.offsetWidth;
+  gain.classList.add("show");
+  window.setTimeout(() => (gain.hidden = true), 2600);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return drawPot(b);
+  cancelAnimationFrame(counting);
+  const t0 = performance.now();
+  const step = (t: number) => {
+    const k = Math.min(1, (t - t0) / 1100);
+    drawPot(a + (b - a) * (1 - (1 - k) ** 3));
+    counting = k < 1 ? requestAnimationFrame(step) : 0;
+    if (!counting) fitStakes();
+  };
+  counting = requestAnimationFrame(step);
+}
+
+/** Shrinks the stakes line if a big pot would overflow it (like the hero's fit). */
+let stakesChars = "";
+function fitStakes(force = false) {
+  const el = document.getElementById("tally");
+  const pot = document.getElementById("s-pot");
+  if (!el || !pot) return;
+  const chars = `${pot.textContent}|${el.clientWidth}`;
+  if (!force && chars === stakesChars) return;
+  stakesChars = chars;
+  el.style.setProperty("--fit", "1");
+  const over = el.scrollWidth / Math.max(1, el.clientWidth);
+  if (over > 1) el.style.setProperty("--fit", String(Math.max(0.5, 0.98 / over)));
+}
+
+/** "Ticket price doubles every week: $1.69 by Dec 6", or where it stops once the climb is about to end. */
+function climbLine(): string {
+  const st = S.statics!;
+  const nowS = Date.now() / 1000;
+  const cap = Number(st.capTime);
+  const money = (eth: number) => (S.usd === null ? `${eth.toPrecision(3)} ETH` : f.dollarsOf(eth, S.usd));
+  const short = (t: number) => f.day(t).replace(/, \d{4}$/, "");
+  if (nowS >= cap) return "";
+  if (nowS + 7 * DAY >= cap) return `<b class="s-climb">Ticket price stops rising at ${money(priceAt(cap))} on ${short(cap)}</b>`;
+  const every = st.doublingPeriod === 7n * 86_400n ? "every week" : `every ${f.duration(st.doublingPeriod)}`;
+  const at = nowS + Number(st.doublingPeriod);
+  return `<b class="s-climb">Ticket price doubles ${every}: ${money(priceAt(at))} by ${short(at)}</b>`;
+}
+
+/** The ticket price, live to six significant digits: the trailing digits tick up as you watch. */
+function meter(): string {
+  if (!S.statics) return "";
+  const s = priceAt(Date.now() / 1000).toPrecision(5);
+  return `${s.slice(0, -2)}<span class="tick">${s.slice(-2)}</span>`;
+}
+
+/** The ticket price in dollars, ticking with the meter. */
+function meterUsd(): string {
+  return S.statics ? f.dollarsOf(priceAt(Date.now() / 1000), S.usd) : "";
+}
+
+function renderNews() {
+  const st = S.statics;
+  const live = S.live;
+  let news = "";
+  if (st && live) {
+    const t = now();
+    if (live.finalized) {
+      news = live.crossingTime !== 0n && live.crossingTime < st.deadline ? `Hit 200M at ${f.utc(live.target)}.` : `No 200M before ${f.day(st.deadline)}.`;
+    } else if (live.crossingTime !== 0n) {
+      news = `Hit 200M at ${f.utc(live.crossingTime)}. Final in ${f.duration(live.finalizeAt - t)}.`;
+    }
+  }
+  if (!news && S.trend?.eta != null && S.blocks.at(-1)!.gasLimit < MAINNET_THRESHOLD) news = `Climbing. At this pace, 200M around ${f.utc(S.trend.eta)}.`;
+  $("news").textContent = news;
+  $("news").hidden = !news;
+}
+
+// ------------------------------------------------------------------ territory: who wins when
+
+/** Guesses grouped by time ("not before" tickets share one), earliest first. */
+type Stake = { at: number; tickets: Ticket[] };
+function stakes(): Stake[] {
+  const by = new Map<number, Ticket[]>();
+  for (const t of tickets()) {
+    const g = Number(t.guess);
+    if (!by.has(g)) by.set(g, []);
+    by.get(g)!.push(t);
+  }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([at, ts]) => ({ at, tickets: ts }));
+}
+
+/** Your windows: runs of your own guesses with no one else's between them count as one window. */
+type MyWindow = { first: number; last: number; count: number; from: number | null; to: number | null; len: number };
+function myWindows(): MyWindow[] {
+  const me = S.account?.toLowerCase();
+  if (!me || !S.statics) return [];
+  const list = stakes();
+  const mineAt = (i: number) => list[i].tickets.some((t) => t.owner.toLowerCase() === me);
+  const now = Date.now() / 1000;
+  const end = Number(S.statics.deadline);
+  const out: MyWindow[] = [];
+  for (let i = 0; i < list.length; i++) {
+    if (!mineAt(i)) continue;
+    let j = i;
+    while (j + 1 < list.length && mineAt(j + 1)) j++;
+    const from = i > 0 ? (list[i - 1].at + list[i].at) / 2 : null;
+    const to = j < list.length - 1 ? (list[j].at + list[j + 1].at) / 2 : null;
+    const count = list.slice(i, j + 1).reduce((n, st) => n + st.tickets.filter((t) => t.owner.toLowerCase() === me).length, 0);
+    out.push({ first: list[i].at, last: list[j].at, count, from, to, len: Math.max(0, Math.min(to ?? end, end) - Math.max(from ?? now, now)) });
+    i = j;
+  }
+  return out;
+}
+
+/** With closest-guess-wins, a guess at `at` wins everything closer to it than to its neighbours. */
+function stretchFor(at: number, list: Stake[]): { from: number | null; to: number | null } {
+  let prev: number | null = null;
+  let next: number | null = null;
+  for (const st of list) {
+    if (st.at < at) prev = st.at;
+    else if (st.at > at) { next = st.at; break; }
+  }
+  return { from: prev === null ? null : (prev + at) / 2, to: next === null ? null : (at + next) / 2 };
+}
+
+const SHORT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const HM = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** A guess's window in words: "between 12:00 and 15:36 UTC on Feb 26", "any time before Jan 28, 14:00 UTC". */
+function windowText(from: number | null, to: number | null): string {
+  const at = (t: number) => SHORT.format(new Date(t * 1000));
+  if (from === null && to === null) return "whenever it lands";
+  if (from === null) return `any time before ${at(to!)} UTC`;
+  if (to === null) return `any time after ${at(from)} UTC`;
+  if (dayOf(from) === dayOf(to)) return `between ${HM.format(new Date(from * 1000))} and ${HM.format(new Date(to * 1000))} UTC on ${f.day(from).replace(/, \d{4}$/, "")}`;
+  return `between ${at(from)} and ${at(to)} UTC`;
+}
+
+function ownersLabel(ts: Ticket[]): string {
+  const me = S.account?.toLowerCase();
+  if (ts.some((t) => t.owner.toLowerCase() === me)) return ts.length > 1 ? `You and ${ts.length - 1} more` : "You";
+  return ts.length > 1 ? `${ts.length} “not before” tickets` : addr(ts[0].owner);
+}
+
+function announceNewGuesses() {
+  const all = tickets();
+  const ids = new Set(all.map((t) => t.id));
+  if (S.seenIds) {
+    const fresh = all.filter((t) => !S.seenIds!.has(t.id));
+    const last = fresh.at(-1);
+    if (last) {
+      const mine = S.account && last.owner.toLowerCase() === S.account.toLowerCase();
+      toast(mine ? `Your slot is in: <strong>${guessLabel(last)}</strong>` : `New guess: <strong>${guessLabel(last)}</strong> by ${f.short(last.owner)}`, `tune:${last.guess}`);
+    }
+  }
+  S.seenIds = ids;
+}
+
+let toastTimer = 0;
+function toast(html: string, act?: string) {
+  const el = $("toast");
+  el.innerHTML = html;
+  if (act) el.dataset.act = act;
+  else delete el.dataset.act;
+  el.hidden = false;
+  el.classList.remove("show");
+  void el.offsetWidth; // restart the entrance
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (el.hidden = true), 5000);
+}
+
+// ------------------------------------------------------------------ the tuner
+
+let tunerModel: TunerModel | null = null;
+
+function buildTunerModel(): TunerModel | null {
+  const st = S.statics;
+  const live = S.live;
+  if (!st || !live) return null;
+  const me = S.account?.toLowerCase();
+  const deadline = Number(st.deadline);
+  const marks: Mark[] = stakes().map((s) => {
+    const mine = !!me && s.tickets.some((t) => t.owner.toLowerCase() === me);
+    const owner = s.tickets[0].owner;
+    if (cfg.CHAIN_ID === 1 && !S.ens.has(owner)) lookupEns(owner);
+    const who = s.at === deadline ? `${s.tickets.length} not before` : mine ? "you" : S.ens.get(owner) ?? f.short(owner);
+    const listed = s.at === deadline ? undefined : listingOf(s.tickets[0].id);
+    return { at: s.at, who, mine, n: s.tickets.length, sale: listed ? usdOrEth(listed.price) : undefined };
+  });
+  const from = Math.max(Date.now() / 1000, Number(st.startTime));
+  return {
+    marks,
+    from,
+    earliest: live.salesOpen ? earliestGuess() : from,
+    deadline,
+    chain: chainMoment(),
+    genesis: cfg.BEACON_GENESIS,
+    slotSeconds: cfg.SLOT_SECONDS,
+    open: live.salesOpen,
+    cart: S.cart.map(slotTime),
+  };
+}
+
+function renderTuner() {
+  const el = $("tuner");
+  el.hidden = !S.statics || !S.live || !indexReady;
+  if (el.hidden) return;
+  tunerModel = buildTunerModel();
+  if (!tuner.ready) {
+    // Open with one sweep from the earliest slot to the starting one: it shows what the dial does.
+    tuner.set(tunerModel!.earliest);
+    tuner.set(slotTime(startSlot()), true);
+  } else tuner.redraw();
+
+  // During the climb: whose stretch the projected moment falls in.
+  const cm = chainMoment();
+  const list = stakes();
+  let hint = "Drag the dial. The closest guess wins, so each guess has a window: the time closer to it than to any other guess.";
+  if (cm && list.length) {
+    const near = list.reduce((a, b) => (Math.abs(b.at - cm.ts) < Math.abs(a.at - cm.ts) ? b : a));
+    hint = `${cm.kind === "moment" ? "The moment falls" : "At the current pace, 200M lands"} in <strong>${ownersLabel(near.tickets)}</strong>’s window.`;
+  }
+  setHTML("tuner-hint", hint);
+  renderPick();
+}
+
+const shown = new Map<string, string>();
+/** Sets innerHTML only when it changed, so buttons under the pointer survive a redraw. */
+function setHTML(id: string, html: string) {
+  if (shown.get(id) === html) return;
+  shown.set(id, html);
+  $(id).innerHTML = html;
+}
+
+const isFocused = (id: string) => document.activeElement === document.getElementById(id);
+
+/** Everything under the dial: the moment, what it would win, the price and the button. Runs on every move. */
+function renderPick() {
+  const st = S.statics;
+  const live = S.live;
+  if (!st || !live || S.pick === null) return;
+  const later = S.pick === "later";
+  const slot = pickedSlot();
+  const g = pickedGuess()!;
+  const deadline = Number(st.deadline);
+
+  // The readout.
+  setHTML("ro-date-text", later ? f.esc(notBefore()) : f.day(g));
+  setHTML("ro-time-text", later ? "" : f.clock(g));
+  $("ro-time-wrap").hidden = later;
+  $("ro-slot-wrap").hidden = later;
+  if (!isFocused("ro-date")) ($("ro-date") as HTMLInputElement).value = new Date(g * 1000).toISOString().slice(0, 10);
+  if (!isFocused("ballot-time")) ($("ballot-time") as HTMLInputElement).value = f.clock(g);
+  if (!isFocused("ballot-slot") && slot !== null) ($("ballot-slot") as HTMLInputElement).value = String(slot);
+  const said = later ? notBefore() : f.utc(g);
+  wheel.describe(slot ?? 0, said);
+  $("dial").setAttribute("aria-valuetext", said);
+
+  // What it would win, given everyone else's guesses.
+  const list = stakes();
+  const owner = slot !== null ? slotOwner(slot) : null;
+  let stake: string;
+  if (!live.salesOpen && !owner) {
+    stake = `<span class="stake-len">Closed</span><span class="stake-sub">Ticket sales are over.</span>`;
+  } else if (later) {
+    const { from } = stretchFor(deadline, list);
+    const others = list.find((s) => s.at === deadline)?.tickets.length ?? 0;
+    const len = from === null ? "" : `${f.duration(deadline - from)}+`;
+    stake = `<span class="stake-len">${len || "All"}<span class="stake-unit">window</span></span><span class="stake-sub">${from === null ? "Yours wherever it lands" : `Yours if 200M lands after ${SHORT.format(new Date(from * 1000))} UTC`}, or not at all. Shared with ${others ? plural(others, "other ticket", "other tickets") : "anyone else who picks it"}.</span>`;
+  } else {
+    const { from, to } = stretchFor(g, list);
+    const a = from ?? Date.now() / 1000;
+    const len = to === null ? `${f.duration(deadline - a)}+` : f.duration(to - a);
+    if (owner) {
+      const me = S.account && owner.toLowerCase() === S.account.toLowerCase();
+      const next = nextFreeSlot(slot! + 1);
+      const listing = listingOf(BigInt(slot!));
+      const offer = bestOfferOf(BigInt(slot!));
+      const offerLine = offer ? ` Best offer: <strong>${moneyText(offer.price)}</strong> from ${offer.maker.toLowerCase() === S.account?.toLowerCase() ? "you" : addr(offer.maker)}.` : "";
+      stake = me
+        ? (() => {
+            const w = myWindows().find((x) => g >= x.first && g <= x.last);
+            const many = w && w.count > 1 ? `With your ${w.count} slots here, your` : "Your";
+            const listed = listing ? ` Listed for <strong>${moneyText(listing.price)}</strong>.` : "";
+            return `<span class="stake-len">Yours</span><span class="stake-sub">${many} window is ${f.duration(w?.len ?? 0)}: you win if 200M lands ${windowText(w?.from ?? from, w?.to ?? to)}.${listed}${offerLine}</span>`;
+          })()
+        : listing
+          ? `<span class="stake-len sale">For sale</span><span class="stake-sub">${addr(owner)} sells it for <strong>${moneyText(listing.price)}</strong>. Its window: ${len}, ${windowText(from, to)}.${offerLine}</span>`
+          : `<span class="stake-len taken">Taken</span><span class="stake-sub">${addr(owner)} owns it, with a ${len} window.${offerLine} <button type="button" class="text" data-act="slot:${next}">Take ${f.clock(slotTime(next))} instead</button></span>`;
+    } else if (S.cart.length) {
+      // A cart: what all your slots win together, and what this one adds.
+      const n = S.cart.length;
+      const inCart = S.cart.includes(slot!);
+      const total = cartCoverage(null);
+      const prize = Number(live.pot) / 1e18 + n * priceAt(Date.now() / 1000);
+      const prizeText = S.usd === null ? `${prize.toLocaleString("en-US", { maximumFractionDigits: 4 })} ETH` : f.dollarsOf(prize, S.usd);
+      const adds = inCart ? "This one is in your cart." : `This one would add <strong>${f.duration(cartCoverage(g) - total)}</strong> to that.`;
+      const wins = n === 1 ? `Your slot wins <strong>${prizeText}</strong> if 200M lands in its window.` : `Your ${n} slots win <strong>${prizeText}</strong> if 200M lands in any of their windows.`;
+      stake = `<span class="stake-len">${f.duration(total)}<span class="stake-unit">${n === 1 ? "window" : "of windows"}</span></span><span class="stake-sub">${wins} ${adds}</span>`;
+    } else {
+      const prize = Number(live.pot) / 1e18 + priceAt(Date.now() / 1000); // your ticket joins the pot
+      const prizeText = S.usd === null ? `${prize.toLocaleString("en-US", { maximumFractionDigits: 4 })} ETH` : f.dollarsOf(prize, S.usd);
+      stake = `<span class="stake-len">${len}<span class="stake-unit">window</span></span><span class="stake-sub">You win <strong>${prizeText}</strong> if 200M lands ${windowText(from, to)}.</span>`;
+    }
+  }
+  setHTML("stake", stake);
+
+  // The price and the buttons. With a cart, Buy takes every slot in it, in one transaction.
+  const n = S.cart.length;
+  const inCart = slot !== null && S.cart.includes(slot);
+  const add = !live.salesOpen || later || owner || slot === null
+    ? ""
+    : inCart
+      ? `<button type="button" class="secondary" data-act="cart-del-here">Remove</button>`
+      : `<button type="button" class="secondary" data-act="cart-add" ${n >= CART_MAX ? "disabled" : ""}>+ Add</button>`;
+  // (No slot number in these buttons: while the dial moves they must not be rebuilt every frame, or a tap
+  // that lands between two rebuilds is lost. The click reads the slot under the needle instead.)
+  const buyLabel = n ? `Buy ${plural(n, "slot", "slots")}` : later ? "Buy ticket" : "Buy this slot";
+  let buttons: string;
+  let tradePrice = "";
+  if (owner && !n) {
+    // Someone's slot (or yours): the market, through Seaport.
+    const t = trade(BigInt(slot!), owner);
+    buttons = t.buttons;
+    tradePrice = t.price;
+  } else {
+    buttons = `${add}${!live.salesOpen ? "" : action("buy", buyLabel, "Buying…")}`;
+  }
+  setHTML("ballot-action", buttons);
+  $("ballot-price").hidden = !live.salesOpen || (!!owner && !n);
+  setHTML("trade-price", tradePrice);
+  setHTML("trade-form", owner && !n ? tradeForm() : "");
+  setHTML("cart", cartChips());
+  setHTML("ballot-feedback", feedback("cart") + feedback("buy") + feedback("trade"));
+  setHTML("bb-when", n ? plural(n, "slot", "slots") : later ? f.esc(notBefore()) : `${f.day(g).replace(/, \d{4}$/, "")}, ${f.clock(g)} <span>UTC</span>`);
+  setHTML("bb-action", owner && !n ? buttons : !live.salesOpen ? "" : action("buy", buyLabel, "Buying…"));
+  tickMeters();
+}
+
+// ------------------------------------------------------------------ the market (Seaport)
+
+/** Whether the pool lets a ticket change hands now: always before finalization, then only unclaimed winners. */
+/** The pool's transfer rule: free before the result is known, frozen from the first proof (or the
+ *  deadline) until finalization, then only unclaimed winners. */
+function movable(id: bigint): boolean {
+  const live = S.live;
+  const st = S.statics;
+  if (!live || !st) return false;
+  if (live.finalized) return closest().some((t) => t.id === id) && !S.flags.get(id)?.claimed;
+  return live.crossingTime === 0n && now() < st.deadline;
+}
+
+/** The cheapest live listing of a ticket. */
+function listingOf(id: bigint): MarketOrder | undefined {
+  return S.market.filter((o) => o.kind === "listing" && o.tokenId === id).sort((a, b) => (a.price < b.price ? -1 : 1))[0];
+}
+
+/** The highest live offer on a ticket. */
+function bestOfferOf(id: bigint): MarketOrder | undefined {
+  return S.market.filter((o) => o.kind === "offer" && o.tokenId === id).sort((a, b) => (a.price > b.price ? -1 : 1))[0];
+}
+
+const isMe = (a: string) => !!S.account && a.toLowerCase() === S.account.toLowerCase();
+
+/** "$16", or "0.01 ETH" without a dollar price. */
+function usdOrEth(wei: bigint): string {
+  return S.usd === null ? `${f.ethNum(wei)} ETH` : f.dollarsOf(Number(formatEther(wei)), S.usd);
+}
+
+/** "0.01 ETH ($16)" */
+function moneyText(wei: bigint): string {
+  return `${f.ethNum(wei)} ETH${S.usd === null ? "" : ` (${f.dollarsOf(Number(formatEther(wei)), S.usd)})`}`;
+}
+
+/** The buttons (and the price shown) for a slot someone owns. */
+function trade(id: bigint, owner: Address): { buttons: string; price: string } {
+  if (!movable(id)) return { buttons: "", price: "" }; // frozen: the result is all but known
+  const listing = listingOf(id);
+  const offer = bestOfferOf(id);
+  const price = listing ? `<span class="pay-eth">${f.ethNum(listing.price)}<span class="unit">ETH</span></span><span class="pay-usd">${S.usd === null ? "" : usdOrEth(listing.price)}</span>` : "";
+  if (isMe(owner)) {
+    const accept = offer && !isMe(offer.maker) ? action(`accept:${offer.hash}`, `Accept ${usdOrEth(offer.price)}`, "Accepting…") : "";
+    const sell = listing
+      ? `<button type="button" class="secondary" data-act="cancel:${listing.hash}">Cancel listing</button>`
+      : `<button type="button" class="${accept || S.form === "sell" ? "secondary" : "primary"}" data-act="form:sell" aria-expanded="${S.form === "sell"}">${S.form === "sell" ? "Close" : "Sell"}</button>`;
+    return { buttons: `${sell}${accept}`, price };
+  }
+  const mine = S.market.find((o) => o.kind === "offer" && o.tokenId === id && isMe(o.maker));
+  const offerBtn = mine
+    ? `<button type="button" class="secondary" data-act="cancel:${mine.hash}">Cancel offer</button>`
+    : `<button type="button" class="${listing || S.form === "offer" ? "secondary" : "primary"}" data-act="form:offer" aria-expanded="${S.form === "offer"}">${S.form === "offer" ? "Close" : "Make offer"}</button>`;
+  const buy = listing ? action(`fill:${listing.hash}`, "Buy", "Buying…") : "";
+  return { buttons: `${offerBtn}${buy}`, price };
+}
+
+/** The small form for a price (selling) or an amount (offering), opened by Sell / Make offer. */
+function tradeForm(): string {
+  if (!S.form) return "";
+  const sell = S.form === "sell";
+  const hint = sell ? "No fees. Buyers pay in ETH, straight to you." : "Paid in WETH from your wallet, only if the owner accepts.";
+  const btn = sell ? action("list", "List for sale", "Listing…") : action("offer", "Post offer", "Posting…");
+  return `<div class="trade-form"><label><input id="trade-amount" type="number" inputmode="decimal" min="0" step="0.0001" placeholder="0.01" aria-label="${sell ? "Price" : "Offer"} in ETH"><span class="unit">ETH</span><span id="trade-usd"></span></label>${btn}<p>${hint}</p></div>`;
+}
+
+function tradeAmount(): bigint | null {
+  const v = ($("trade-amount") as HTMLInputElement | null)?.value?.trim();
+  if (!v) return null;
+  try {
+    const wei = parseEther(v);
+    return wei > 0n ? wei : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Runs a few transactions in a row (approve, then post…), with progress in the notes. A step that
+ *  isn't needed returns null and is skipped. */
+async function runSteps(key: string, done: string, steps: { note: string; send: (account: Address) => Promise<Hash | null> }[]) {
+  if (S.pending.has(key) || !S.account) return;
+  S.pending.add(key);
+  S.errors.delete("trade");
+  S.notes.delete("trade");
+  render();
+  try {
+    for (let i = 0; i < steps.length; i++) {
+      S.notes.set("trade", steps.length > 1 ? `${steps[i].note} (step ${i + 1} of ${steps.length})…` : `${steps[i].note}…`);
+      render();
+      const hash = await steps[i].send(S.account!);
+      if (!hash) continue;
+      const receipt = await client.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") throw new Error("The transaction reverted.");
+    }
+    S.notes.set("trade", done);
+    S.form = null;
+    await refresh();
+  } catch (e) {
+    S.errors.set("trade", explain(e));
+    S.notes.delete("trade");
+  } finally {
+    S.pending.delete(key);
+    render();
+  }
+}
+
+/** Approves Seaport to move your tickets, if it can't yet. */
+async function approveSeaport(account: Address): Promise<Hash | null> {
+  const ok = await client.readContract({ address: POOL!, abi: poolAbi, functionName: "isApprovedForAll", args: [account, SEAPORT] });
+  if (ok) return null;
+  const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "setApprovalForAll", args: [SEAPORT, true] });
+  return walletClient(account).writeContract(request);
+}
+
+async function chainNow(): Promise<bigint> {
+  return (await client.getBlock()).timestamp;
+}
+
+async function listForSale() {
+  const slot = pickedSlot();
+  const price = tradeAmount();
+  if (slot === null) return;
+  if (!price) return fail("trade", "Enter a price in ETH.");
+  await runSteps("list", `Listed for ${moneyText(price)}. Anyone can buy it now; cancel any time.`, [
+    { note: "Letting Seaport move your ticket when it sells", send: approveSeaport },
+    {
+      note: "Posting the listing",
+      send: async (account) => {
+        const params = listingParams(account, POOL!, BigInt(slot), price, await chainNow());
+        const { request } = await client.simulateContract({ account, address: SEAPORT, abi: seaportAbi, functionName: "validate", args: [[asOrder(params)]] });
+        return walletClient(account).writeContract(request);
+      },
+    },
+  ]);
+}
+
+async function makeOffer() {
+  const slot = pickedSlot();
+  const amount = tradeAmount();
+  if (slot === null) return;
+  if (!amount) return fail("trade", "Enter an amount in ETH.");
+  // WETH stays in your wallet; Seaport only takes it if the owner accepts. Every live offer of yours
+  // needs its amount within the allowance.
+  const committed = S.market.filter((o) => o.kind === "offer" && isMe(o.maker)).reduce((n, o) => n + o.price, 0n);
+  await runSteps("offer", `Offer of ${moneyText(amount)} posted. The owner can accept it; cancel any time.`, [
+    {
+      note: "Wrapping ETH into WETH",
+      send: async (account) => {
+        const have = await client.readContract({ address: WETH, abi: wethAbi, functionName: "balanceOf", args: [account] });
+        if (have >= amount) return null;
+        const { request } = await client.simulateContract({ account, address: WETH, abi: wethAbi, functionName: "deposit", value: amount - have });
+        return walletClient(account).writeContract(request);
+      },
+    },
+    {
+      note: "Letting Seaport use that WETH if your offer is accepted",
+      send: async (account) => {
+        const allowed = await client.readContract({ address: WETH, abi: wethAbi, functionName: "allowance", args: [account, SEAPORT] });
+        if (allowed >= committed + amount) return null;
+        const { request } = await client.simulateContract({ account, address: WETH, abi: wethAbi, functionName: "approve", args: [SEAPORT, committed + amount] });
+        return walletClient(account).writeContract(request);
+      },
+    },
+    {
+      note: "Posting the offer",
+      send: async (account) => {
+        const params = offerParams(account, POOL!, BigInt(slot), amount, await chainNow());
+        const { request } = await client.simulateContract({ account, address: SEAPORT, abi: seaportAbi, functionName: "validate", args: [[asOrder(params)]] });
+        return walletClient(account).writeContract(request);
+      },
+    },
+  ]);
+}
+
+async function fillListing(hash: string) {
+  const o = S.market.find((x) => x.hash === hash);
+  if (!o) return fail("trade", "That listing is gone.");
+  await runSteps(`fill:${hash}`, `Bought for ${moneyText(o.price)}. The slot is yours.`, [
+    {
+      note: "Buying",
+      send: async (account) => {
+        const { request } = await client.simulateContract({ account, address: SEAPORT, abi: seaportAbi, functionName: "fulfillOrder", args: [asOrder(o.params), zeroHash], value: o.price });
+        return walletClient(account).writeContract(request);
+      },
+    },
+  ]);
+}
+
+async function acceptOffer(hash: string) {
+  const o = S.market.find((x) => x.hash === hash);
+  if (!o) return fail("trade", "That offer is gone.");
+  await runSteps(`accept:${hash}`, `Sold for ${moneyText(o.price)}, paid in WETH.`, [
+    { note: "Letting Seaport move your ticket", send: approveSeaport },
+    {
+      note: "Accepting the offer",
+      send: async (account) => {
+        const { request } = await client.simulateContract({ account, address: SEAPORT, abi: seaportAbi, functionName: "fulfillOrder", args: [asOrder(o.params), zeroHash] });
+        return walletClient(account).writeContract(request);
+      },
+    },
+  ]);
+}
+
+async function cancelOrder(hash: string) {
+  const o = S.market.find((x) => x.hash === hash);
+  if (!o) return fail("trade", "That order is already gone.");
+  await runSteps(`cancel:${hash}`, o.kind === "listing" ? "Listing cancelled." : "Offer cancelled.", [
+    {
+      note: o.kind === "listing" ? "Cancelling the listing" : "Cancelling the offer",
+      send: async (account) => {
+        const counter = await client.readContract({ address: SEAPORT, abi: seaportAbi, functionName: "getCounter", args: [account] });
+        const { request } = await client.simulateContract({ account, address: SEAPORT, abi: seaportAbi, functionName: "cancel", args: [[asComponents(o.params, counter)]] });
+        return walletClient(account).writeContract(request);
+      },
+    },
+  ]);
+}
+
+/** A toast when someone lists a slot or makes an offer while you're here. */
+function announceOrders() {
+  const keys = new Set(S.market.map((o) => o.hash));
+  if (S.seenOrders) {
+    const fresh = S.market.filter((o) => !S.seenOrders!.has(o.hash) && !isMe(o.maker));
+    const o = fresh.at(-1);
+    if (o) {
+      const when = guessLabel({ guess: BigInt(slotTime(Number(o.tokenId))) } as Ticket);
+      toast(o.kind === "listing" ? `For sale: <strong>${when}</strong> for ${usdOrEth(o.price)}` : `Offer: ${usdOrEth(o.price)} for <strong>${when}</strong>`, `tune:${slotTime(Number(o.tokenId))}`);
+    }
+  }
+  S.seenOrders = keys;
+}
+
+/** A stub card for a slot on the market (the same look as your tickets): green for sale, dashed for an offer. */
+function marketStub(o: MarketOrder): string {
+  const g = slotTime(Number(o.tokenId));
+  const { from, to } = stretchFor(g, stakes());
+  const end = Number(S.statics!.deadline);
+  const len = to === null ? `${f.duration(end - (from ?? Date.now() / 1000))}+` : f.duration(to - (from ?? Date.now() / 1000));
+  const date = new Date(g * 1000);
+  const sale = o.kind === "listing";
+  const owner = slotOwner(Number(o.tokenId));
+  let btn = "";
+  if (isMe(o.maker)) btn = `<button type="button" class="secondary" data-act="cancel:${o.hash}">Cancel</button>`;
+  else if (sale) btn = action(`fill:${o.hash}`, "Buy", "Buying…");
+  else if (owner && isMe(owner)) btn = action(`accept:${o.hash}`, "Accept", "Accepting…");
+  const who = isMe(o.maker) ? "you" : S.ens.get(o.maker) ?? f.short(o.maker);
+  const sticker = `<span class="tk-sticker${sale ? "" : " offer"}"><span><small>${sale ? "FOR SALE" : "OFFER"}</small>${usdOrEth(o.price)}</span></span>`;
+  return `<div class="tk-wrap">${sticker}<article class="tk ${sale ? "sale" : "want"}">
+      <button type="button" class="tk-face" data-act="tune:${g}" aria-label="Show ${f.esc(f.utc(g))} on the dial">
+        <span class="tk-head"><span>${sale ? "For sale by" : "Wanted by"} ${f.esc(who)}</span></span>
+        <span class="tk-when"><b>${date.toLocaleString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</b><span>${date.getUTCFullYear()}, ${f.clock(g)} UTC</span></span>
+        ${ticketStrip(g, { from, to } as MyWindow, false)}
+      </button>
+      <div class="tk-foot"><span class="tk-len"><small>window</small><b>${len}</b></span>${btn}</div>
+    </article></div>`;
+}
+
+/** The price board: the season from now to the deadline, every listing a green flag at its moment
+ *  (price on it), every offer a blue one hanging below. Tap a flag to see that slot on the dial. */
+function marketBoard(listings: MarketOrder[], offers: MarketOrder[]): string {
+  const W = Math.max(300, $("market").clientWidth || 900);
+  const t0 = Date.now() / 1000;
+  const t1 = Number(S.statics!.deadline);
+  const pad = 30;
+  const x = (t: number) => pad + ((t - t0) / (t1 - t0)) * (W - 2 * pad);
+  const ROW = 24;
+  // Greedy rows so flags don't overlap: the first row whose last flag ends before this one starts.
+  type Flag = { o: MarketOrder; g: number; label: string; w: number; px: number; left: number; row: number };
+  function rows(orders: MarketOrder[], max: number): Flag[] {
+    const ends: number[] = [];
+    return [...orders]
+      .sort((a, b) => (a.tokenId < b.tokenId ? -1 : 1))
+      .map((o) => {
+        const g = slotTime(Number(o.tokenId));
+        const label = usdOrEth(o.price);
+        const w = label.length * 7.4 + 14;
+        const px = x(g);
+        const left = Math.min(Math.max(px - w / 2, 0), W - w);
+        let row = ends.findIndex((e) => e + 6 < left);
+        if (row < 0) row = ends.length < max ? ends.length : ends.indexOf(Math.min(...ends));
+        ends[row] = left + w;
+        return { o, g, label, w, px, left, row };
+      });
+  }
+  const up = rows(listings, 3);
+  const down = rows(offers, 2);
+  const upRows = up.length ? Math.max(...up.map((f) => f.row)) + 1 : 0;
+  const downRows = down.length ? Math.max(...down.map((f) => f.row)) + 1 : 0;
+  const base = upRows * ROW + 14; // the season line
+  const H = base + downRows * ROW + 30;
+  function place(flags: Flag[], below: boolean): string {
+    return flags
+      .map(({ o, g, label, w, px, left, row }) => {
+        const y = below ? base + 10 + row * ROW : base - 10 - (row + 1) * ROW + 4;
+        const stemFrom = below ? y : y + 20;
+        return `<g class="mb-tag${below ? " offer" : ""}" data-act="tune:${g}"><title>${below ? "Offer" : "For sale"}: ${f.utc(g)}, ${moneyText(o.price)}</title>
+          <line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${stemFrom}" y2="${base}"/><circle cx="${px.toFixed(1)}" cy="${base}" r="3.5"/>
+          <rect x="${left.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="20" rx="10"/>
+          <text x="${(left + w / 2).toFixed(1)}" y="${y + 14}" text-anchor="middle">${label}</text></g>`;
+      })
+      .join("");
+  }
+  const months: string[] = [];
+  const d = new Date(t0 * 1000);
+  for (let k = 1; k < 13; k++) {
+    const tm = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1) / 1000;
+    if (tm >= t1) break;
+    if (W < 560 && k % 2 === 0) continue;
+    if (x(tm) - pad < 34 || W - pad - x(tm) < 44) continue; // leave room for "now" and "Aug 31"
+    const label = new Date(tm * 1000).toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+    months.push(`<line class="mb-month" x1="${x(tm)}" x2="${x(tm)}" y1="${base - 4}" y2="${base + 4}"/><text class="mb-month-label" x="${x(tm)}" y="${H - 4}" text-anchor="middle">${label}</text>`);
+  }
+  return `<svg class="mboard" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${listings.length} for sale, ${offers.length} offers, placed on the season">
+    <defs><pattern id="mb-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="mb-hatch"/></pattern></defs>
+    <rect class="mb-zone" x="${pad}" y="${base - 6}" width="${(x(Number(S.statics!.startTime) > t0 ? t0 : earliestGuess()) - pad).toFixed(1)}" height="12"/>
+    <line class="mb-line" x1="${pad}" x2="${W - pad}" y1="${base}" y2="${base}"/>
+    ${months.join("")}
+    <text class="mb-month-label" x="${pad}" y="${H - 4}" text-anchor="start">now</text>
+    <text class="mb-month-label" x="${W - pad}" y="${H - 4}" text-anchor="end">Aug 31</text>
+    ${place(up, false)}${place(down, true)}
+  </svg>`;
+}
+
+/** The market: a price board over the season, then the slots for sale and the open offers as cards. */
+function renderMarket() {
+  const el = $("market");
+  const listings = S.market.filter((o) => o.kind === "listing" && o.tokenId < 1n << 64n);
+  const offers = S.market.filter((o) => o.kind === "offer" && o.tokenId < 1n << 64n);
+  el.hidden = !listings.length && !offers.length;
+  if (el.hidden) return;
+  const byTime = [...listings].sort((a, b) => (a.tokenId < b.tokenId ? -1 : 1));
+  const top = [...offers].sort((a, b) => (a.price > b.price ? -1 : 1));
+  const cheapest = listings.length ? listings.reduce((a, b) => (b.price < a.price ? b : a)) : null;
+  const best = offers.length ? top[0] : null;
+  const summary = [cheapest ? `from ${usdOrEth(cheapest.price)}` : "", best ? `best offer ${usdOrEth(best.price)}` : ""].filter(Boolean).join(", ");
+  setHTML(
+    "market",
+    `<div class="tk-head-row"><h2>Market <span class="count">${listings.length + offers.length}</span></h2><p>${summary}. Through Seaport, no fees.</p></div>
+    ${marketBoard(listings, offers)}
+    ${listings.length ? `<h3>For sale <span class="count">${listings.length}</span></h3><div class="tickets">${byTime.map(marketStub).join("")}</div>` : ""}
+    ${offers.length ? `<h3>Offers <span class="count">${offers.length}</span></h3><div class="tickets">${top.map(marketStub).join("")}</div>` : ""}`,
+  );
+}
+
+// ------------------------------------------------------------------ the cart: several slots, one transaction
+
+const CART_MAX = 100;
+
+/** How much of now..deadline your cart wins (each slot's stretch, together), plus `extra` if given. */
+function cartCoverage(extra: number | null): number {
+  const mine = new Set(S.cart.map(slotTime));
+  if (extra !== null) mine.add(extra);
+  const all = [...new Set([...stakes().map((s) => s.at), ...mine])].sort((a, b) => a - b);
+  const from = Date.now() / 1000;
+  const to = Number(S.statics!.deadline);
+  let sum = 0;
+  all.forEach((t, i) => {
+    if (!mine.has(t)) return;
+    const a = i > 0 ? (all[i - 1] + t) / 2 : -Infinity;
+    const b = i < all.length - 1 ? (t + all[i + 1]) / 2 : Infinity;
+    sum += Math.max(0, Math.min(b, to) - Math.max(a, from));
+  });
+  return sum;
+}
+
+function cartChips(): string {
+  if (!S.cart.length) return "";
+  const chips = S.cart
+    .map((slot) => {
+      const t = slotTime(slot);
+      return `<span class="chip${slot === pickedSlot() ? " on" : ""}"><button type="button" class="chip-t" data-act="tune:${t}">${f.day(t).replace(/, \d{4}$/, "")}, ${f.clock(t)}</button><button type="button" class="chip-x" data-act="cart-del:${slot}" aria-label="Remove ${f.utc(t)}">×</button></span>`;
+    })
+    .join("");
+  return `${chips}<button type="button" class="text" data-act="cart-clear">Clear</button>`;
+}
+
+function setCart(slots: number[]) {
+  S.cart = [...new Set(slots)].sort((a, b) => a - b).slice(0, CART_MAX);
+  S.errors.delete("buy");
+  const keep = location.hash.replace(/#?slots=[\d,]*/, "").replace(/^#$/, "");
+  history.replaceState(null, "", `${location.pathname}${location.search}${S.cart.length ? `#slots=${S.cart.join(",")}` : keep}`);
+  tunerModel = buildTunerModel();
+  tuner.redraw();
+  renderPick();
+}
+
+/** Drops slots someone else just bought, or that are now too soon to guess. */
+function pruneCart() {
+  if (!S.cart.length || !S.statics) return;
+  const me = S.account?.toLowerCase();
+  const gone = S.cart.filter((s) => {
+    const owner = slotOwner(s);
+    return (owner && owner.toLowerCase() !== me) || slotTime(s) < earliestGuess();
+  });
+  const mineNow = S.cart.filter((s) => slotOwner(s)?.toLowerCase() === me && me);
+  if (!gone.length && !mineNow.length) return;
+  if (gone.length) S.notes.set("cart", `${gone.map((s) => f.clock(slotTime(s))).join(", ")} ${gone.length === 1 ? "is" : "are"} no longer available and left your cart.`);
+  const out = new Set([...gone, ...mineNow]);
+  setCart(S.cart.filter((s) => !out.has(s)));
+}
+
+function renderResolve() {
+  const el = $("resolve");
+  const st = S.statics;
+  const live = S.live;
+  if (!st || !live) return void (el.hidden = true);
+  const t = now();
+  const parts: string[] = [];
+
+  if (!live.finalized) {
+    const c = S.crossing;
+    if (c && (live.crossingTime === 0n || c.timestamp < live.crossingTime)) {
+      parts.push(`<p>Block ${c.number} hit ${f.gas(st.threshold)} at ${f.utc(c.timestamp)}.</p>`);
+      parts.push(`<div class="actions">${action("prove", "Prove it", "Proving…")}</div>${feedback("prove")}`);
+    }
+    // Tickets bought at or after the proven moment can't win: anyone voids them before finalizing.
+    if (live.crossingTime !== 0n && S.late.length) {
+      parts.push(`<p>${plural(S.late.length, "ticket was", "tickets were")} bought after the 200M block, when the moment was already known. ${S.late.length === 1 ? "It" : "They"} can't win.</p>`);
+      parts.push(`<div class="actions">${action("void", `Void ${S.late.length === 1 ? "it" : "them"}`, "Voiding…")}</div>${feedback("void")}`);
+    }
+    const ready = live.crossingTime !== 0n ? t >= live.finalizeAt : t >= st.deadline + st.finalizationDelay;
+    if (ready) parts.push(`<div class="actions">${action("finalize", "Finalize", "Finalizing…")}</div>${feedback("finalize")}`);
+  } else {
+    // Winners were found on-chain when the pool finalized; each one claims from their ticket.
+    if (live.winnerCount > 0n) {
+      const off = live.bestDistance === 0n ? "on the exact block" : `${f.duration(live.bestDistance)} off`;
+      parts.push(`<p>${plural(live.winnerCount, "winner", "winners")}, ${off}: ${money(live.payout || live.pot / live.winnerCount)} each.</p>`);
+    }
+  }
+  el.hidden = parts.length === 0;
+  el.innerHTML = `<h2>Settle</h2>${parts.join("")}`;
+}
+
+// Your tickets, as tickets: one stub per NFT, with its window on a little season strip.
+let seenMine: Set<bigint> | null = null; // tickets already drawn, so only new ones stamp in
+
+function ticketStrip(g: number, w: MyWindow | undefined, later: boolean): string {
+  const st = S.statics!;
+  const t0 = Date.now() / 1000;
+  const t1 = Number(st.deadline);
+  const W = 300;
+  const cap = 22; // the "not before" end
+  const x = (t: number) => (t >= t1 ? W - cap / 2 : Math.max(0, Math.min(W - cap, ((t - t0) / (t1 - t0)) * (W - cap))));
+  const a = later ? x(w?.from ?? t1) : x(w?.from ?? t0);
+  const b = later ? W : x(w?.to ?? t1);
+  const cm = chainMoment();
+  const chain = cm && cm.ts > t0 ? `<line class="tk-chain" x1="${x(cm.ts)}" x2="${x(cm.ts)}" y1="0" y2="22"/>` : "";
+  const months: string[] = [];
+  const d = new Date(t0 * 1000);
+  for (let k = 1; k < 13; k++) {
+    const tm = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1) / 1000;
+    if (tm >= t1) break;
+    months.push(`<line class="tk-month" x1="${x(tm)}" x2="${x(tm)}" y1="14" y2="18"/>`);
+  }
+  return `<svg class="tk-strip" viewBox="0 0 ${W} 22" preserveAspectRatio="none" aria-hidden="true">
+    <rect class="tk-season" x="0" y="6" width="${W}" height="10" rx="2"/>${months.join("")}
+    <rect class="tk-window" x="${a.toFixed(1)}" y="4" width="${Math.max(2, b - a).toFixed(1)}" height="14" rx="2"/>
+    <line class="tk-pin" x1="${x(g)}" x2="${x(g)}" y1="0" y2="22"/>${chain}
+  </svg>`;
+}
+
+/** A barcode drawn from the slot number: every ticket looks a little different. */
+function barcode(n: bigint): string {
+  let x = 4;
+  const bars: string[] = [];
+  for (let i = 0; i < 18; i++) {
+    const bit = Number((n >> BigInt(i)) & 1n);
+    const w = bit ? 2.4 : 1;
+    bars.push(`<rect x="${x.toFixed(1)}" y="0" width="${w}" height="18"/>`);
+    x += w + (Number((n >> BigInt(i + 7)) & 1n) ? 2.2 : 1.3);
+  }
+  return `<svg class="tk-code" viewBox="0 0 ${(x + 4).toFixed(1)} 18" width="${(x + 4).toFixed(1)}" height="18" aria-hidden="true">${bars.join("")}</svg>`;
+}
+
+function renderMine() {
+  const el = $("mine");
+  const list = mine().sort((a, b) => (a.guess < b.guess ? -1 : 1));
+  el.hidden = list.length === 0;
+  if (!list.length || !S.statics) {
+    seenMine = new Set();
+    return;
+  }
+  const deadline = Number(S.statics.deadline);
+  const ws = myWindows();
+  const cm = chainMoment();
+  const finalized = !!S.live?.finalized;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Before settling, slots that share a window are one deck; while settling, every ticket is its own card.
+  const groups: Ticket[][] = [];
+  for (const t of list) {
+    const g = Number(t.guess);
+    const w = ws.find((x) => g >= x.first && g <= x.last);
+    const last = groups.at(-1);
+    const lw = last && ws.find((x) => Number(last[0].guess) >= x.first && Number(last[0].guess) <= x.last);
+    if (!finalized && last && w && lw === w) last.push(t);
+    else groups.push([t]);
+  }
+
+  const cards = groups.map((deck) => {
+    const t = deck[0];
+    const g = Number(t.guess);
+    const later = g === deadline;
+    const w = ws.find((x) => g >= x.first && g <= x.last);
+    const date = new Date(g * 1000);
+    const big = later ? "Not before" : date.toLocaleString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const lastT = Number(deck[deck.length - 1].guess);
+    const small = later ? f.day(g) : `${date.getUTCFullYear()}, ${f.clock(g)}${deck.length > 1 ? `–${f.clock(lastT)}` : ""} UTC`;
+    const name = deck.length > 1 ? `${deck.length} slots` : later ? `not before #${(t.id - (1n << 64n)).toString()}` : `slot ${t.id.toLocaleString("en-US")}`;
+    const inWindow = cm && w && (w.from === null || cm.ts >= w.from) && (w.to === null || cm.ts < w.to);
+    const fresh = !reduce && seenMine !== null && deck.some((x) => !seenMine!.has(x.id));
+
+    let foot: string;
+    if (finalized) {
+      const dist = distance(t);
+      const fl = S.flags.get(t.id);
+      const flag = fl?.claimed ? `<span class="tk-badge">claimed</span>` : fl?.winner ? `<span class="tk-badge">winner</span>` : "";
+      const btns = canClaim(t) ? action(`claim:${t.id}`, "Claim", "Claiming…") : "";
+      foot = `<span>off by <b>${dist === null ? "?" : f.duration(dist)}</b></span>${flag}${btns ? `<span class="tk-actions">${btns}</span>` : ""}${feedback(`claim:${t.id}`)}`;
+    } else {
+      const bid = deck.length === 1 ? bestOfferOf(t.id) : undefined;
+      const accept = bid && !isMe(bid.maker) ? action(`accept:${bid.hash}`, `Accept ${usdOrEth(bid.price)}`, "Accepting…") : "";
+      foot = `<span class="tk-len"><small>window</small><b>${w ? f.duration(w.len) + (w.to === null ? "+" : "") : "?"}</b></span>${accept || barcode(t.id)}`;
+    }
+    const listed = deck.length === 1 ? listingOf(t.id) : undefined;
+    const sticker = listed ? `<span class="tk-sticker"><span><small>LISTED</small>${usdOrEth(listed.price)}</span></span>` : "";
+    const headRight = listed ? "" : name;
+    const stack = deck.length > 2 ? " deck deck-3" : deck.length > 1 ? " deck" : "";
+    return `<div class="tk-wrap${stack}">${sticker}<article class="tk${fresh ? " fresh" : ""}${later ? " later" : ""}">
+      <button type="button" class="tk-face" data-act="tune:${g}" aria-label="Show ${f.esc(guessLabel(t))} on the dial">
+        <span class="tk-head"><span>Gas limit 200M</span><span>${headRight}</span></span>
+        <span class="tk-when"><b>${big}</b><span>${small}</span></span>
+        ${inWindow ? `<span class="tk-pace">${cm!.kind === "moment" ? "it landed here" : "on pace"}</span>` : ""}
+        ${ticketStrip(g, w, later)}
+      </button>
+      <div class="tk-foot">${foot}</div>
+    </article></div>`;
+  });
+  seenMine = new Set(list.map((t) => t.id));
+
+  const covered = ws.reduce((n, w) => n + w.len, 0);
+  const left = Math.max(1, deadline - Date.now() / 1000);
+  const pct = Math.round((covered / left) * 100);
+  el.innerHTML = `<div class="tk-head-row"><h2>Your tickets <span class="count">${list.length}</span></h2><p>${f.duration(covered)} of windows, ${pct < 1 ? "under 1" : pct}% of what's left of the season</p></div><div class="tickets">${cards.join("")}</div>`;
+}
+
+function renderBoard() {
+  const feedEl = $("feed");
+  const allEl = $("all");
+  const all = tickets();
+  feedEl.hidden = all.length === 0;
+  allEl.hidden = !S.showAll || all.length === 0;
+  if (!all.length) return;
+  const me = S.account?.toLowerCase();
+
+  // The latest few. Tap one to see it on the dial.
+  const feed = latest(6)
+    .map((t) => {
+      const at = S.blockTimes.get(t.block);
+      const you = me && t.owner.toLowerCase() === me;
+      return `<li class="${you ? "you" : ""}"><button type="button" class="g" data-act="tune:${t.guess}">${guessLabel(t)}</button><span class="o">${you ? "you" : addr(t.owner)}</span><span class="ago">${at ? f.ago(Date.now() / 1000 - at) : ""}</span></li>`;
+    })
+    .join("");
+  feedEl.innerHTML = `<div class="guesses-head"><h2>Latest guesses</h2><button class="text" data-act="all">${S.showAll ? "Hide the full list" : `All ${all.length} guesses`}</button></div><ul class="feed">${feed}</ul>`;
+
+  if (!S.showAll) return;
+  const live = S.live;
+  const cm = chainMoment();
+  const ref = cm ? BigInt(Math.round(cm.ts)) : null;
+  const winners = new Set(live?.finalized ? closest().map((t) => t.id) : []);
+  const sorted = [...all].sort((a, b) => (a.guess < b.guess ? -1 : a.guess > b.guess ? 1 : Number(a.id - b.id)));
+  const rows: string[] = [];
+  let markerDone = ref === null;
+  const marker = () => `<tr class="marker"><td colspan="4">${cm!.kind === "moment" ? "The moment" : "Estimate"}: ${f.utc(ref!)}</td></tr>`;
+  for (const t of sorted) {
+    if (!markerDone && t.guess >= ref!) { rows.push(marker()); markerDone = true; }
+    const d = ref === null ? "" : f.duration(t.guess > ref ? t.guess - ref : ref - t.guess);
+    const you = me && t.owner.toLowerCase() === me;
+    rows.push(`<tr class="${you ? "you" : ""}"><td class="id">${ticketName(t)}</td><td>${guessLabel(t)}${winners.has(t.id) ? `<span class="flag">closest</span>` : ""}</td><td>${d}</td><td>${you ? "you" : addr(t.owner)}</td></tr>`);
+  }
+  if (!markerDone) rows.push(marker());
+  allEl.innerHTML = `<h2>All guesses <span class="count">${all.length}</span></h2><div class="scroll"><table><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+function renderFoot() {
+  if (!POOL) return;
+  const link = explorer ? `<a href="${explorer}/address/${POOL}" target="_blank" rel="noopener">${f.short(POOL)}</a>` : f.short(POOL);
+  $("foot").innerHTML = `<p>Settled from block headers. No oracle, no admin, no fees. ${link} <button class="text" data-act="copy:${POOL}">${S.notes.get("copy") === POOL ? "copied" : "copy"}</button></p>`;
+}
+
+function render() {
+  pruneCart();
+  renderWallet();
+  renderHero();
+  renderStrip();
+  renderTally();
+  renderNews();
+  renderTuner();
+  renderResolve();
+  renderMine();
+  renderMarket();
+  renderBoard();
+  renderFoot();
+}
+
+// ------------------------------------------------------------------ boot
+
+// A cart in the link (#slots=a,b,c) comes back.
+{
+  const m = /#slots=([\d,]+)/.exec(location.hash);
+  if (m) S.cart = [...new Set(m[1].split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b).slice(0, 100);
+}
+const wheel = createWheel($("wheel"), { label: "Roll the slot, 12 seconds per notch", onTurn: (d) => tuner.step(d) });
+const tuner = createTuner({ season: $("season"), link: $("zoomlink") as unknown as SVGSVGElement, dial: $("dial") }, () => tunerModel, onTune);
+
+document.addEventListener("click", (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
+  if (el) {
+    e.preventDefault();
+    onClick(el.dataset.act!, el);
+  }
+});
+// The Buy bar shows while the dial is on screen but its own Buy button isn't. Pressing it also
+// brings the full panel into view, where the wallet list, errors and the receipt appear.
+{
+  let tunerSeen = false;
+  let paySeen = false;
+  const update = () => {
+    const show = tunerSeen && !paySeen && !!S.live?.salesOpen && !!$("bb-action").innerHTML;
+    $("buybar").hidden = !show;
+  };
+  new IntersectionObserver(([e]) => { tunerSeen = e.isIntersecting; update(); }).observe($("dial"));
+  new IntersectionObserver(([e]) => { paySeen = e.isIntersecting; update(); }, { threshold: 0.9 }).observe($("ballot-action"));
+  new MutationObserver(update).observe($("bb-action"), { childList: true });
+  $("buybar").addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("button")) $("ballot-action").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+}
+
+// Typing a day, a time or a slot moves the needle there.
+$("ro-date").addEventListener("change", () => {
+  const v = ($("ro-date") as HTMLInputElement).value;
+  const g = pickedGuess();
+  if (!v || g === null) return;
+  const tod = S.pick === "later" ? 12 * 3600 + 11 : g - dayOf(g);
+  tuneTo(Date.parse(`${v}T00:00:00Z`) / 1000 + tod);
+});
+$("ballot-time").addEventListener("input", () => {
+  const v = ($("ballot-time") as HTMLInputElement).value;
+  const g = pickedGuess();
+  if (!v || g === null || S.pick === "later") return;
+  const [h, m, s = 0] = v.split(":").map(Number);
+  tuneTo(dayOf(g) + h * 3600 + m * 60 + s, false);
+});
+$("ballot-slot").addEventListener("change", () => {
+  const n = Number(($("ballot-slot") as HTMLInputElement).value);
+  if (Number.isInteger(n) && n > 0) tuner.set(slotTime(n), true);
+});
+// The trade form shows the dollar value of what you type.
+document.addEventListener("input", (e) => {
+  const el = e.target as HTMLInputElement;
+  if (el.id !== "trade-amount") return;
+  const out = document.getElementById("trade-usd");
+  const v = Number(el.value);
+  if (out) out.textContent = S.usd !== null && v > 0 ? f.dollarsOf(v, S.usd) : "";
+});
+$("ballot-slot").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") ($("ballot-slot") as HTMLInputElement).blur();
+});
+// Desktop browsers open the native date and time pickers only when asked.
+for (const id of ["ro-date", "ballot-time"]) {
+  $(id).addEventListener("click", () => {
+    try {
+      ($(id) as HTMLInputElement).showPicker();
+    } catch {
+      // Not supported: the field still takes typing.
+    }
+  });
+}
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => fitStakes(true), 120);
+});
+// The price meters tick every second without re-rendering the page.
+function tickMeters() {
+  if (!S.statics) return;
+  const m = meter();
+  const u = meterUsd();
+  for (const el of document.querySelectorAll<HTMLElement>("[data-meter]")) el.innerHTML = m;
+  for (const el of document.querySelectorAll<HTMLElement>("[data-meter-usd]")) el.textContent = u;
+  const n = S.cart.length;
+  const total = document.getElementById("pay-total");
+  if (total) {
+    const sum = n * priceAt(Date.now() / 1000);
+    total.textContent = n ? `${S.usd === null ? `${sum.toPrecision(4)} ETH` : f.dollarsOf(sum, S.usd)} for ${plural(n, "slot", "slots")}` : "";
+  }
+  // The stakes line: the ticket in dollars (ETH ticking under it), and what one winning ticket pays.
+  const tk = document.getElementById("s-ticket");
+  if (tk && S.live) {
+    $("s-ticket-eth").innerHTML = `${u ? `<span class="s-eth">${m} ETH</span>` : ""}${climbLine()}`;
+    const price = priceAt(Date.now() / 1000);
+    const pot = Number(S.live.pot) / 1e18;
+    const mult = (pot + price) / price; // your own ticket joins the pot
+    const multEl = $("s-mult");
+    multEl.textContent = mult >= 1.5 ? `×${mult >= 10 ? Math.round(mult).toLocaleString("en-US") : mult.toFixed(1)}` : "";
+    const path = multEl.closest<HTMLElement>(".s-path")!;
+    path.classList.toggle("bare", !multEl.textContent);
+    path.title = `If the closest guess is yours alone, the pot pays about ${multEl.textContent} the ticket price.`;
+  }
+}
+setInterval(tickMeters, 1000);
+
+/** "0.84" in full, then the next 12 digits stacked small in two rows ("137,264," over "991,234"),
+ *  like a supply ticker: the bottom row spins, so you can watch the price climb. */
+function stacked(x: number, digits: number, prefix = ""): string {
+  const [int, dec] = x.toFixed(digits + 12).split(".");
+  const rest = dec.slice(digits);
+  const row = (r: string) => `${r.slice(0, 3)},${r.slice(3)}`;
+  return `<span class="cd">${prefix}${int}.${dec.slice(0, digits)}<span class="cd-stack" aria-hidden="true"><i>${row(rest.slice(0, 6))},</i><i>${row(rest.slice(6))}</i></span></span>`;
+}
+
+// The live ticket price, every frame: [data-live="usd"] in dollars (ETH if the dollar price is
+// unknown), [data-live="eth"] in ETH to the wei.
+{
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const spin = () => {
+    if (S.statics && !document.hidden) {
+      const eth = priceAt(Date.now() / 1000);
+      for (const el of document.querySelectorAll<HTMLElement>("[data-live]")) {
+        const usd = el.dataset.live === "usd" && S.usd !== null;
+        el.innerHTML = usd ? stacked(eth * S.usd!, 2, "$") : `${stacked(eth, 6)}${el.dataset.live === "usd" ? `<span class="unit">ETH</span>` : ""}`;
+        el.setAttribute("aria-label", usd ? f.dollarsOf(eth, S.usd) : `${eth.toPrecision(6)} ETH`);
+      }
+    }
+    if (reduce) setTimeout(spin, 1000);
+    else requestAnimationFrame(spin);
+  };
+  spin();
+}
+
+discover(render);
+render();
+refreshBlocks();
+refreshUsd();
+setInterval(refreshUsd, 60_000);
+// One poller per chain: mainnet drives the live strip; the pool's chain drives the game state.
+if (cfg.CHAIN_ID === 1) {
+  client.watchBlockNumber({ emitOnBegin: true, poll: true, pollingInterval: cfg.POLL_MS, onBlockNumber: (n) => { refresh(); refreshBlocks(n); } });
+} else {
+  mainnetClient.watchBlockNumber({ poll: true, pollingInterval: cfg.POLL_MS, onBlockNumber: (n) => refreshBlocks(n) });
+  if (POOL) client.watchBlockNumber({ emitOnBegin: true, poll: true, pollingInterval: cfg.POLL_MS, onBlockNumber: () => refresh() });
+}

@@ -1,0 +1,634 @@
+@import "@fontsource-variable/archivo/wdth.css";
+
+/* A pool sheet: white paper, black type, blue ballpoint for people's guesses, red marker for the chain. */
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --ink: #000000;
+  --muted: #5a6079;
+  --rule: #d8ddf4;
+  --wash: #f1f3ff;
+  --blue: #2633f5;
+  --on-blue: #ffffff;
+  --red: #d3262b;
+  --sale: #0a7d4f; /* for sale: money changing hands */
+  --font: "Archivo Variable", "Archivo", system-ui, sans-serif;
+  --gutter: 24px;
+}
+
+/* At night the sheet becomes a blueprint. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0b1636;
+    --ink: #eef2ff;
+    --muted: #a0a9d2;
+    --rule: #26346a;
+    --wash: #14234f;
+    --blue: #9aa6ff;
+    --on-blue: #0b1636;
+    --red: #ff7b7e;
+    --sale: #4fd69a;
+  }
+}
+
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--font); font-size: 16px; line-height: 1.55;
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 2px; }
+[hidden] { display: none !important; }
+
+/* ------------------------------------------------------------ masthead */
+
+.masthead {
+  max-width: 1040px; margin: 0 auto; padding: 12px var(--gutter) 0;
+  display: flex; justify-content: flex-end; align-items: center; gap: 16px;
+}
+main { max-width: 1040px; margin: 0 auto; padding: 0 var(--gutter) 40px; }
+
+/* ------------------------------------------------------------ the chain: votes, then history */
+
+.chain { border-top: 1.5px solid var(--ink); padding-top: 18px; margin: 0 0 40px; }
+/* The heartbeat: one bar per recent mainnet block, as tall as the block was full. Red bars voted the limit up. */
+/* Validator votes: one mark per block around a centre line. Up votes rise in red, down votes hang below,
+   holds are a dot on the line. Today it's jostling around 60M; during the climb it turns into a red wall. */
+.strip { position: relative; display: flex; align-items: stretch; gap: 2px; height: 36px; }
+.strip::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--rule); }
+.strip i { position: relative; flex: 1; min-width: 1px; }
+.strip i::after { content: ""; position: absolute; left: 0; right: 0; border-radius: 1px; }
+.strip i.up::after { bottom: 50%; height: calc(var(--s) * 50%); background: var(--red); }
+.strip i.down::after { top: 50%; height: calc(var(--s) * 50%); background: var(--ink); opacity: 0.45; }
+.strip i.hold::after { top: calc(50% - 1.5px); height: 3px; background: var(--ink); opacity: 0.25; }
+.strip i:last-child::after { opacity: 1; }
+.strip i.new::after { animation: rise 600ms ease-out; }
+@keyframes rise { from { transform: scaleY(0); } }
+.strip-meta {
+  display: flex; justify-content: space-between; gap: 2px 16px; flex-wrap: wrap;
+  font-size: 13px; color: var(--muted); padding-top: 8px; margin-bottom: 18px; border-top: 1px solid var(--rule);
+}
+.pulse { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--red); margin: 0 4px 1px 6px; opacity: 0.5; }
+.pulse.on { opacity: 1; animation: beat 1.2s ease-out; }
+@keyframes beat { from { box-shadow: 0 0 0 0 var(--red); } to { box-shadow: 0 0 0 9px transparent; } }
+
+/* The headline carries the live limit: solid where it is, outlined where it's going (like a goal not yet reached). */
+h1 {
+  font-size: clamp(30px, 3.4vw, 40px); line-height: 1.08; font-weight: 760; font-stretch: 118%;
+  letter-spacing: -0.02em; margin: 0 0 8px;
+}
+h1 .h-now, h1 .h-ask { display: block; text-wrap: balance; }
+h1 .goal { color: transparent; -webkit-text-stroke: 1.2px var(--ink); }
+
+/* The question, full width. */
+.lead { margin: 8px 0 0; }
+.lede { font-size: 18px; margin: 0; }
+
+/* The stakes, drawn like the hero: the ticket (small, solid) ──×N──▶ the pot (huge). The arrow carries
+   the multiple: what one winning ticket pays. */
+.stakes {
+  --fit: 1;
+  --t: calc(var(--fit) * clamp(28px, 3.4vw, 40px));
+  --p: calc(var(--fit) * clamp(56px, 7.4vw, 88px));
+  position: relative; display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; align-items: end;
+  column-gap: 0.4em; margin-top: 16px;
+}
+.s-big { font-weight: 800; font-stretch: 125%; letter-spacing: -0.03em; line-height: 0.9; white-space: nowrap; }
+.s-big .unit { font-size: 0.42em; font-weight: 650; letter-spacing: 0; margin-left: 0.15em; }
+/* The numbers say what they are: "$0.84 ticket", "$98 pot". */
+.s-name { font-size: 0.4em; font-weight: 700; font-stretch: 112%; letter-spacing: 0; margin-left: 0.2em; color: var(--muted); }
+.s-ticket .s-name { font-size: 0.5em; }
+.s-ticket { font-size: var(--t); }
+.s-pot { font-size: var(--p); }
+.s-path {
+  position: relative; height: 0; margin: 0 0.2em calc(var(--t) * 0.36);
+  border-top: 2px dashed var(--muted); cursor: help;
+}
+.s-path::after {
+  content: ""; position: absolute; right: -2px; top: -7px;
+  border-left: 11px solid var(--muted); border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+}
+/* The multiple sits on the arrow: "×119" above the line, "to win" below. */
+.s-label {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 16px; white-space: nowrap;
+}
+.s-mult { font-size: clamp(17px, 2vw, 22px); font-weight: 760; font-stretch: 118%; color: var(--blue); line-height: 1; }
+.s-if { font-size: 12px; color: var(--muted); line-height: 1; }
+.s-path.bare .s-label { display: none; }
+.s-tag { display: none; }
+.s-sub { margin-top: 10px; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.s-ticket-sub { grid-column: 1 / 3; }
+.s-pot-sub { grid-column: 3; text-align: right; }
+.s-sub .tick { color: var(--muted); opacity: 0.7; }
+/* Stacked decimals: the digits that move, small, in two rows beside the ones that don't. */
+.cd { display: inline-flex; align-items: flex-end; white-space: nowrap; }
+.cd-stack {
+  display: flex; flex-direction: column; margin: 0 0 0.1em 0.1em;
+  font-size: 0.3em; line-height: 1.1; font-weight: 600; font-stretch: 100%; letter-spacing: 0.01em; color: var(--muted);
+}
+.cd-stack i { font-style: normal; }
+.pay-eth .cd-stack { font-size: 0.42em; margin-bottom: 0.08em; }
+.s-climb { margin-left: 14px; color: var(--red); font-weight: 650; }
+.lede-latest { font-size: inherit; margin-left: 4px; }
+.stake-sub strong { color: var(--ink); font-weight: 700; }
+/* What a new ticket added, floating off the pot. */
+.s-gain { position: absolute; right: 0; top: -28px; font-size: 18px; font-weight: 700; color: var(--blue); }
+.s-gain.show { animation: gain 2.6s ease-out forwards; }
+@keyframes gain { 0% { transform: translateY(10px); opacity: 0; } 15% { transform: none; opacity: 1; } 70% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .s-gain.show { animation: none; } }
+
+.news { margin: 12px 0 0; font-weight: 600; color: var(--red); }
+
+/* ------------------------------------------------------------ buttons */
+
+button.primary {
+  font: inherit; font-weight: 650; font-stretch: 112%; cursor: pointer;
+  background: var(--blue); color: var(--on-blue); border: 1.5px solid var(--blue); border-radius: 3px; padding: 10px 18px;
+}
+button.secondary {
+  font: inherit; font-weight: 600; cursor: pointer;
+  background: none; color: var(--ink); border: 1.5px solid var(--ink); border-radius: 3px; padding: 8px 14px;
+}
+button.text { font: inherit; font-size: 14px; background: none; border: none; padding: 0; color: var(--muted); cursor: pointer; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+button.text:hover { color: var(--ink); }
+button:disabled { opacity: 0.6; cursor: progress; }
+.spinner {
+  display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.wallets { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.wallets.inline { justify-content: center; margin-bottom: 4px; }
+.masthead .secondary { font-size: 14px; padding: 6px 12px; }
+/* Wide screens: the wallet button sits beside the headline's first line instead of on its own row. */
+@media (min-width: 900px) {
+  body { position: relative; }
+  .masthead { position: absolute; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none; }
+  .masthead > * { pointer-events: auto; }
+  .lead { margin-top: 0; padding-top: 22px; }
+}
+.wallets img { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
+.account { font-size: 14px; }
+.error { color: var(--red); margin: 8px 0 0; font-size: 14px; }
+.note { color: var(--muted); margin: 8px 0 0; font-size: 14px; }
+
+/* ------------------------------------------------------------ settle, your tickets, latest guesses */
+
+.block { border-top: 1.5px solid var(--ink); padding-top: 20px; margin-top: 32px; }
+.block h2 { font-size: 21px; font-weight: 700; font-stretch: 112%; margin: 0 0 14px; }
+.block h2 .count { color: var(--muted); font-weight: 500; }
+.block p { max-width: 66ch; }
+.block .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+
+.guesses { border-top: 1.5px solid var(--ink); padding-top: 18px; }
+.guesses-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
+.guesses-head h2 { font-size: 21px; font-weight: 700; font-stretch: 112%; margin: 0; }
+.feed { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; list-style: none; margin: 0; padding: 0; }
+.feed .g { font: inherit; color: inherit; background: none; border: none; padding: 0; text-align: left; cursor: pointer; }
+.feed .g:hover { color: var(--blue); }
+.feed li { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.feed .g { font-weight: 600; }
+.feed .o { font-size: 14px; color: var(--muted); }
+.feed .ago { font-size: 13px; color: var(--muted); min-width: 5.5em; text-align: right; }
+.feed li.you .g, .feed li.you .o { color: var(--blue); }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+td.id { color: var(--muted); width: 4.5em; }
+tr.you td { color: var(--blue); }
+tr.marker td { color: var(--red); font-weight: 600; border-bottom: 1.5px solid var(--red); }
+.flag { font-size: 12px; font-weight: 650; color: var(--red); margin-left: 8px; }
+.more { margin: 14px 0; }
+
+.foot { margin-top: 36px; font-size: 14px; color: var(--muted); }
+.foot p { margin: 6px 0; }
+
+/* ------------------------------------------------------------ small screens and motion */
+
+@media (max-width: 640px) {
+  :root { --gutter: 16px; }
+  .lead { margin-top: 4px; }
+  h1 { font-size: 27px; font-stretch: 106%; }
+  .lede { font-size: 17px; }
+  /* Phones: ticket left, pot right, the arrow between; the names sit under the numbers. */
+  .stakes {
+    --t: calc(var(--fit) * 28px); --p: calc(var(--fit) * 56px);
+    grid-template-areas: "t path pot" "tt . pt" "te . ps" "cl cl cl"; margin-top: 14px; column-gap: 10px;
+  }
+  .s-ticket { grid-area: t; }
+  .s-pot { grid-area: pot; text-align: right; }
+  .s-name { display: none; }
+  .s-tag { display: block; margin-top: 6px; font-size: 15px; font-weight: 700; font-stretch: 112%; color: var(--ink); }
+  .s-ticket-tag { grid-area: tt; }
+  .s-pot-tag { grid-area: pt; text-align: right; }
+  .s-path { grid-area: path; margin: 0 0 calc(var(--t) * 0.36); }
+  .s-label { gap: 12px; }
+  .s-mult { font-size: 16px; }
+  .s-if { font-size: 11px; }
+  /* The ETH amounts under each name; the doubling gets its own row. */
+  .s-ticket-sub, #s-ticket-eth { display: contents; }
+  .s-eth { grid-area: te; margin-top: 4px; }
+  .s-climb { grid-area: cl; display: block; margin: 8px 0 0; }
+  .s-pot-sub { grid-area: ps; margin-top: 4px; text-align: right; }
+  .s-gain { top: -24px; }
+  .s-sub { font-size: 13px; }
+  .feed { grid-template-columns: 1fr; }
+  .feed li { grid-template-columns: 1fr auto; }
+  .feed .ago { grid-column: 2; }
+  .feed .o { grid-column: 1; grid-row: 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip i.new, .pulse.on { animation: none; }
+  .spinner { animation-duration: 2s; }
+}
+
+td.id { width: 9em; white-space: nowrap; }
+
+/* ------------------------------------------------------------ the thumbwheel: a finely knurled roller in its housing */
+
+/* Every color below is the page's own blue, shaded, so the wheel matches the buttons in both themes. */
+.wheel-housing {
+  position: relative; display: inline-block; padding: 3px; border-radius: 9px;
+  background: color-mix(in oklab, var(--blue), black 72%);
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--paper), transparent 20%), inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.wheel {
+  position: relative; width: min(184px, 56vw); height: 38px; border-radius: 6px; overflow: hidden;
+  cursor: grab; touch-action: none; user-select: none; outline-offset: 5px;
+  /* The cylinder: the UI blue at the front, falling into shadow where it curves away. */
+  background: linear-gradient(90deg,
+    color-mix(in oklab, var(--blue), black 78%) 0%,
+    color-mix(in oklab, var(--blue), black 45%) 10%,
+    var(--blue) 32%,
+    color-mix(in oklab, var(--blue), white 14%) 50%,
+    var(--blue) 68%,
+    color-mix(in oklab, var(--blue), black 45%) 90%,
+    color-mix(in oklab, var(--blue), black 78%) 100%);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.45), inset 0 -2px 3px rgba(0, 0, 0, 0.35);
+}
+.wheel.grabbing { cursor: grabbing; }
+.wheel-ridges { position: absolute; inset: 0; }
+/* Fine, sharp ridges: a 1px groove with a 1px lit edge. JS bunches them toward the sides and fades them as they turn away. */
+.wheel-ridges i {
+  position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; will-change: transform, opacity;
+  background: linear-gradient(90deg, color-mix(in oklab, var(--blue), black 70%) 0 50%, color-mix(in oklab, var(--blue), white 55%) 50% 100%);
+}
+/* Depth from the slot it sits in. */
+.wheel::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 30%, transparent 62%, rgba(0, 0, 0, 0.32));
+}
+.wheel-mark {
+  position: absolute; left: 50%; top: -1px; z-index: 2; transform: translateX(-4px);
+  border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 6px solid var(--paper);
+}
+/* A new guess elsewhere drops in at the top. */
+.toast {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100vw - 32px);
+  background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 6px; font-size: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.toast.show { animation: drop 320ms ease-out; }
+@keyframes drop { from { transform: translate(-50%, -14px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .toast.show { animation: none; } }
+
+/* ------------------------------------------------------------ the tuner: a dial of time under a fixed needle */
+
+.tuner { margin: 16px 0 40px; border-top: 1.5px solid var(--ink); padding-top: 12px; }
+.tuner-head { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 24px; flex-wrap: wrap; margin-bottom: 8px; }
+.tuner-head h2 { font-size: 21px; font-weight: 700; font-stretch: 112%; margin: 0; }
+.tuner-hint { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.tuner-hint strong { color: var(--ink); font-weight: 650; }
+
+/* The season, now to the deadline, with the dial's window on it. Tap or drag to jump. */
+.season { height: 48px; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+/* Lines from the window down to the dial: the dial is that piece of the season, magnified. */
+.zoomlink { display: block; width: 100%; height: 18px; overflow: visible; }
+.dial {
+  position: relative; height: 180px; overflow: hidden; cursor: grab; touch-action: pan-y;
+  user-select: none; -webkit-user-select: none; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--rule); outline-offset: 3px;
+}
+.dial.grabbing { cursor: grabbing; }
+.dial svg, .season svg { display: block; overflow: visible; }
+.tuner svg text { font-family: var(--font); font-size: 11px; }
+
+/* Territories: tints of the page blue; yours (owned) half blue; the stretch you'd win solid. */
+.band.b0 { fill: color-mix(in oklab, var(--blue), var(--paper) 91%); }
+.band.b1 { fill: color-mix(in oklab, var(--blue), var(--paper) 81%); }
+.band.b-mine { fill: color-mix(in oklab, var(--blue), var(--paper) 50%); }
+.band.b-you { fill: var(--blue); }
+.band.b-taken { fill: color-mix(in oklab, var(--red), var(--paper) 86%); }
+.band-label { font-weight: 650; fill: var(--blue); }
+.band-label.taken { fill: var(--red); }
+.tuner svg .band-label.mine { fill: var(--on-blue); }
+.tuner svg .band-label.you { fill: var(--on-blue); font-size: 13px; }
+.dial .zone { fill: url(#hatch-d); }
+.season .zone { fill: url(#hatch-s); }
+.hatch { stroke: var(--ink); stroke-width: 1.2; opacity: 0.2; }
+.zone-label { fill: var(--muted); font-weight: 600; }
+/* Labels that can land on any band get a paper halo. */
+.zone-label, .cap-label, .chain-label, .now-label { paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
+.dial .now { stroke: var(--red); stroke-width: 1.25; stroke-dasharray: 2 3; }
+.now-label { fill: var(--red); font-weight: 600; }
+
+.ruler { stroke: var(--ink); stroke-width: 1.5; }
+.tick { stroke: var(--muted); }
+.tick.major { stroke: var(--ink); }
+.tick-label { fill: var(--muted); }
+.tick-label.strong { fill: var(--ink); font-weight: 700; }
+
+/* Guesses: pins, named. Yours in blue; the one under the needle in red (it's taken). */
+.pin { stroke: var(--ink); stroke-width: 1.25; opacity: 0.5; }
+.pin-head { fill: var(--ink); opacity: 0.7; }
+.pin.mine, .pin-head.mine { stroke: var(--blue); fill: var(--blue); opacity: 1; }
+.pin.hit, .pin-head.hit { stroke: var(--red); fill: var(--red); opacity: 1; }
+.pin.mine, .pin.hit { stroke-width: 2; }
+/* Slots in your cart: hollow blue pins. */
+.pin.cart { stroke: var(--blue); stroke-width: 2; opacity: 1; stroke-dasharray: 3 2; }
+.pin-head.cart { fill: var(--paper); stroke: var(--blue); stroke-width: 2; opacity: 1; }
+.season .pin.cart { stroke-dasharray: none; }
+.who { fill: var(--muted); }
+.who.mine { fill: var(--blue); font-weight: 650; }
+.who.hit { fill: var(--red); font-weight: 650; }
+.chain { stroke: var(--red); stroke-width: 2; }
+.chain-label { fill: var(--red); font-weight: 650; }
+
+.needle { stroke: var(--ink); stroke-width: 2; }
+.needle-halo { stroke: var(--paper); stroke-width: 6; }
+.needle.on-you { stroke: var(--on-blue); }
+.needle.on-taken { stroke: var(--red); }
+.needle.on-mine { stroke: var(--blue); }
+.needle-cap.on-mine { fill: var(--blue); }
+.needle-cap { fill: var(--ink); }
+.needle-cap.on-you { fill: var(--blue); }
+.needle-cap.on-taken { fill: var(--red); }
+.needle.on-season { stroke: var(--blue); stroke-width: 2.5; }
+.season .window { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.month { fill: var(--muted); }
+.month-tick { stroke: var(--muted); }
+.cap-label { fill: var(--muted); font-weight: 650; }
+.zoom-fill { fill: var(--wash); opacity: 0.7; }
+.zoom-line { fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0.28; }
+
+/* Under the dial: what you'd win, the moment itself (centred on the needle), and the price. */
+.controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px 32px; margin-top: 16px; }
+.stake { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.stake-len { font-size: 32px; font-weight: 760; font-stretch: 118%; line-height: 1; letter-spacing: -0.02em; color: var(--blue); }
+.stake-len.taken { color: var(--red); }
+/* "3h 35m window": the word says what the number is. */
+.stake-unit { font-size: 0.5em; font-weight: 700; font-stretch: 112%; letter-spacing: 0; margin-left: 0.25em; color: var(--muted); }
+.stake-sub { font-size: 14px; color: var(--muted); line-height: 1.4; max-width: 32ch; }
+.stake-sub button.text { color: var(--blue); }
+
+.readout { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ro-when {
+  display: flex; align-items: baseline; justify-content: center; gap: 0 14px; flex-wrap: wrap;
+  font-size: 32px; font-weight: 760; font-stretch: 118%; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap;
+}
+/* The day and the time are tappable: the native pickers sit invisibly on top. */
+.ro-date, .ro-time { position: relative; cursor: pointer; border-bottom: 2px dotted var(--rule); }
+.ro-date:hover, .ro-time:hover { border-bottom-color: var(--ink); }
+.ro-date:focus-within, .ro-time:focus-within { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 2px; }
+.ro-date input, .ro-time input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
+  opacity: 0; cursor: pointer; font: inherit; color: transparent; background: transparent;
+}
+.ro-utc { font-size: 0.5em; font-weight: 650; color: var(--muted); letter-spacing: 0; }
+.ro-slot { font-size: 13px; color: var(--muted); }
+.ro-slot input {
+  font: inherit; color: var(--muted); background: transparent; border: none; border-bottom: 1px dashed var(--rule);
+  width: 6.5em; padding: 0; text-align: center; -moz-appearance: textfield; appearance: textfield;
+}
+.ro-slot input::-webkit-inner-spin-button, .ro-slot input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.readout .wheel { width: min(320px, 70vw); }
+
+.pay { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.pay-price { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.pay-eth { font-size: 26px; font-weight: 700; font-stretch: 112%; letter-spacing: -0.01em; }
+.pay-eth .unit { font-size: 0.6em; font-weight: 650; margin-left: 0.2em; }
+.pay-eth .tick { color: var(--muted); }
+.pay-usd { font-size: 16px; font-weight: 650; }
+.pay button.primary { font-size: 17px; padding: 13px 28px; white-space: nowrap; }
+/* With a cart, "+ Add" sits beside Buy. */
+.ballot-action { display: flex; gap: 8px; justify-content: flex-end; }
+.ballot-action button.secondary { white-space: nowrap; padding: 12px 16px; }
+.pay-total { font-size: 14px; font-weight: 700; color: var(--blue); }
+.pay-total:empty { display: none; }
+/* The cart: one chip per slot (tap to see it on the dial), × to drop it. */
+.cart { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; }
+.cart:empty { display: none; }
+.chip { display: inline-flex; align-items: center; border: 1.5px solid var(--blue); border-radius: 999px; color: var(--blue); font-size: 13px; font-weight: 650; }
+.chip.on { background: var(--blue); color: var(--on-blue); }
+.chip button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+.chip-t { padding: 4px 4px 4px 11px; }
+.chip-x { padding: 4px 10px 4px 4px; font-size: 15px; line-height: 1; }
+.ballot-feedback { grid-column: 1 / -1; text-align: center; }
+.ballot-feedback:empty { display: none; }
+.ballot-feedback .error, .ballot-feedback .note { margin: 0; }
+
+@media (max-width: 640px) {
+  .tuner { margin: 14px 0 32px; }
+  /* The dial runs edge to edge. */
+  .dial { height: 160px; margin: 0 calc(-1 * var(--gutter)); border-radius: 0; box-shadow: inset 0 1px 0 var(--rule), inset 0 -1px 0 var(--rule); }
+  .zoomlink { width: calc(100% + 2 * var(--gutter)); margin: 0 calc(-1 * var(--gutter)); }
+  .controls { grid-template-columns: 1fr; gap: 14px; }
+  .readout { order: -1; }
+  .ro-when { font-size: 25px; gap: 0 10px; }
+  .readout .wheel { width: calc(100vw - 2 * var(--gutter) - 8px); }
+  .stake { flex-direction: row; align-items: baseline; gap: 12px; }
+  .stake-len { font-size: 26px; flex-shrink: 0; }
+  .stake-sub { max-width: none; }
+  /* The price on one line, the buttons in a full-width row under it. */
+  .pay { align-items: stretch; gap: 10px; }
+  .pay-price { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+  .ballot-action button.primary { flex: 1; }
+  .pay-eth { font-size: 20px; }
+  .pay button.primary { font-size: 16px; padding: 12px 20px; }
+}
+
+/* ------------------------------------------------------------ the Buy bar: only while the dial is up and its own button isn't */
+
+.buybar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: flex; align-items: center; gap: 12px 20px;
+  padding: 12px max(var(--gutter), calc((100vw - 1040px) / 2 + var(--gutter))) calc(12px + env(safe-area-inset-bottom));
+  background: var(--paper); border-top: 1.5px solid var(--ink); box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);
+  animation: barup 220ms ease-out;
+}
+@keyframes barup { from { transform: translateY(100%); } }
+.bb-info { display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; min-width: 0; }
+.bb-when { font-weight: 700; font-stretch: 112%; font-size: 17px; white-space: nowrap; }
+.bb-when span { font-size: 0.7em; color: var(--muted); font-weight: 650; }
+.bb-price { color: var(--muted); font-size: 15px; font-weight: 650; }
+.bb-action { margin-left: auto; }
+.bb-action button.primary { white-space: nowrap; padding: 11px 22px; }
+@media (max-width: 640px) {
+  .buybar { gap: 12px; padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .bb-info { flex-direction: column; gap: 0; }
+  .bb-when { font-size: 15px; }
+  .bb-price { font-size: 13px; }
+  .bb-action button.primary { padding: 11px 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .buybar { animation: none; } }
+
+/* ------------------------------------------------------------ you: your position, your windows */
+
+.you-line { margin: 14px 0 0; }
+.you-btn {
+  font: inherit; font-size: 15px; color: var(--blue); background: color-mix(in oklab, var(--blue), var(--paper) 90%);
+  border: none; border-radius: 4px; padding: 8px 12px; cursor: pointer; text-align: left;
+}
+.you-btn strong { font-weight: 750; }
+.you-btn:hover { background: color-mix(in oklab, var(--blue), var(--paper) 82%); }
+/* Your tickets: one blue stub per NFT. The top is the guess, a perforation, then its window. */
+#mine { border-top: 1.5px solid var(--ink); padding-top: 18px; margin: 0 0 40px; }
+.tk-head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 20px; flex-wrap: wrap; margin-bottom: 14px; }
+.tk-head-row h2 { font-size: 21px; font-weight: 700; font-stretch: 112%; margin: 0; }
+.tk-head-row h2 .count { color: var(--muted); font-weight: 500; }
+.tk-head-row p { margin: 0; font-size: 14px; color: var(--muted); }
+.tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 16px; }
+.tk {
+  --notch: 9px;
+  --card: var(--blue);
+  --on-card: var(--on-blue);
+  position: relative; border-radius: 12px; background: var(--card); color: var(--on-card);
+  transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+  /* Two half-circle notches where the stub tears off. */
+  -webkit-mask: radial-gradient(circle var(--notch) at 0 var(--perf, 150px), transparent 98%, #000) left / 51% 100% no-repeat,
+                radial-gradient(circle var(--notch) at 100% var(--perf, 150px), transparent 98%, #000) right / 51% 100% no-repeat;
+          mask: radial-gradient(circle var(--notch) at 0 var(--perf, 150px), transparent 98%, #000) left / 51% 100% no-repeat,
+                radial-gradient(circle var(--notch) at 100% var(--perf, 150px), transparent 98%, #000) right / 51% 100% no-repeat;
+}
+.tk:hover { transform: translateY(-3px) rotate(-0.8deg); }
+/* A deck: the other tickets in the same window peek out from behind. */
+.tk-wrap { position: relative; isolation: isolate; }
+.tk-wrap.deck { margin: 0 8px 8px 0; }
+.tk-wrap.deck::before, .tk-wrap.deck-3::after {
+  content: ""; position: absolute; inset: 0; border-radius: 12px; pointer-events: none;
+  background: color-mix(in oklab, var(--blue), var(--paper) 45%); transform: translate(5px, 5px) rotate(1.2deg);
+}
+.tk-wrap.deck-3::after { background: color-mix(in oklab, var(--blue), var(--paper) 70%); transform: translate(10px, 9px) rotate(2.2deg); z-index: -1; }
+.tk-wrap.deck::before { z-index: 0; }
+.tk-wrap .tk { z-index: 1; }
+.tk-code { fill: var(--on-card); opacity: 0.85; flex-shrink: 0; }
+.tk-foot:not(:has(.tk-actions, .error, .note)) { flex-wrap: nowrap; }
+.tk.later { background: repeating-linear-gradient(135deg, var(--card) 0 10px, color-mix(in oklab, var(--card), var(--paper) 14%) 10px 20px); }
+.tk-face {
+  display: flex; flex-direction: column; gap: 0; width: 100%; height: 150px; padding: 14px 16px 12px; text-align: left;
+  font: inherit; color: inherit; background: none; border: none; cursor: pointer; position: relative;
+}
+.tk-head { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 650; letter-spacing: 0.02em; opacity: 0.75; }
+.tk-when { display: flex; flex-direction: column; margin-top: 12px; }
+.tk-when b { font-size: 38px; font-weight: 820; font-stretch: 125%; letter-spacing: -0.03em; line-height: 0.95; }
+.tk-when span { margin-top: 4px; font-size: 13px; font-weight: 600; opacity: 0.85; }
+.tk-pace { position: absolute; right: 14px; top: 34px; font-size: 11px; font-weight: 750; color: #fff; background: var(--red); border-radius: 999px; padding: 2px 8px; }
+.tk-strip { display: block; width: 100%; height: 22px; margin-top: auto; overflow: visible; }
+.tk-season { fill: color-mix(in oklab, var(--on-card), transparent 78%); }
+.tk-month { stroke: color-mix(in oklab, var(--on-card), transparent 55%); stroke-width: 1; }
+.tk-window { fill: var(--on-card); }
+.tk-pin { stroke: var(--on-card); stroke-width: 2; }
+.tk-chain { stroke: var(--red); stroke-width: 2; }
+.tk-foot {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px;
+  padding: 11px 16px 13px; font-size: 13px; border-top: 2px dashed color-mix(in oklab, var(--on-card), transparent 55%);
+}
+.tk-foot b { font-size: 16px; font-weight: 760; font-stretch: 112%; }
+.tk-badge { font-size: 11px; font-weight: 750; background: var(--on-card); color: var(--card); border-radius: 999px; padding: 2px 8px; }
+.tk-actions button.primary, .tk-foot button.primary { background: var(--on-card); color: var(--card); border-color: var(--on-card); padding: 6px 12px; white-space: nowrap; }
+.tk-foot button.secondary { padding: 5px 11px; border-color: var(--on-card); color: var(--on-card); white-space: nowrap; }
+.tk-foot .error, .tk-foot .note { flex-basis: 100%; margin: 0; color: inherit; }
+/* A ticket you just bought stamps in. */
+.tk.fresh { animation: stamp 520ms cubic-bezier(.2, .9, .3, 1.3); }
+@keyframes stamp { from { transform: scale(1.12) rotate(-4deg); opacity: 0; } }
+@media (max-width: 640px) {
+  /* Phones: a row of stubs to swipe through. */
+  .tickets { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 76%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter); scroll-padding: 0 var(--gutter); }
+  .tk-wrap { scroll-snap-align: start; }
+}
+@media (prefers-reduced-motion: reduce) { .tk, .tk:hover { transition: none; transform: none; } }
+
+/* ------------------------------------------------------------ the market (Seaport) */
+
+/* Listed slots on the dial: a green pin and their price. */
+.pin.sale { stroke: var(--sale); opacity: 1; stroke-width: 2; }
+.pin-head.sale { fill: var(--sale); opacity: 1; }
+.who.sale { fill: var(--sale); font-weight: 700; }
+.stake-len.sale { color: var(--sale); }
+.band.b-sale { fill: color-mix(in oklab, var(--sale), var(--paper) 84%); }
+.tuner svg .band-label.sale { fill: var(--sale); }
+.needle.on-sale { stroke: var(--sale); }
+.needle-cap.on-sale { fill: var(--sale); }
+
+#trade-price:empty { display: none; }
+#trade-form:empty { display: none; }
+.trade-form { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-top: 2px; }
+.trade-form label { display: flex; align-items: baseline; gap: 6px; font-weight: 700; font-stretch: 112%; }
+.trade-form input {
+  width: 7.5em; font: inherit; font-size: 20px; color: var(--ink); background: var(--paper);
+  border: none; border-bottom: 2px solid var(--ink); padding: 2px 0; text-align: right;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.trade-form input::-webkit-inner-spin-button, .trade-form input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.trade-form input:focus { outline: none; border-bottom-color: var(--blue); }
+.trade-form .unit { font-size: 13px; }
+#trade-usd { font-size: 13px; font-weight: 600; color: var(--muted); min-width: 3.5em; }
+.trade-form p { margin: 0; font-size: 12px; color: var(--muted); text-align: right; max-width: 30ch; }
+
+.market { border-top: 1.5px solid var(--ink); padding-top: 18px; margin: 0 0 40px; }
+.market-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 40px; }
+.market h3 { font-size: 15px; font-weight: 700; font-stretch: 112%; margin: 0 0 4px; }
+.market h3 .count { color: var(--muted); font-weight: 500; }
+
+@media (max-width: 640px) {
+  .trade-form { align-items: stretch; flex-basis: 100%; }
+  .trade-form label { justify-content: flex-start; }
+  .trade-form input { flex: 1; text-align: left; }
+  .trade-form p { text-align: left; max-width: none; }
+}
+
+/* Market cards: the same stub, green when it's for sale, a dashed "wanted" card for an offer. */
+.tk.sale { --card: var(--sale); --on-card: var(--paper); }
+.tk.want { --card: color-mix(in oklab, var(--blue), var(--paper) 93%); --on-card: var(--blue); box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--blue), transparent 40%); }
+/* A round price sticker slapped on the corner (on the wrapper, so the stub's notch mask doesn't clip it). */
+.tk-sticker {
+  position: absolute; z-index: 3; top: -12px; right: -10px; display: grid; place-items: center;
+  min-width: 64px; height: 64px; padding: 0 8px; border-radius: 999px; transform: rotate(12deg);
+  background: var(--sale); color: var(--paper); box-shadow: 0 0 0 3px var(--paper), 0 6px 14px rgba(0, 0, 0, 0.18);
+  font-weight: 820; font-stretch: 118%; font-size: 17px; line-height: 1; letter-spacing: -0.02em; text-align: center; pointer-events: none;
+}
+.tk-sticker small { display: block; font-size: 9px; font-weight: 750; letter-spacing: 0.04em; opacity: 0.85; margin-bottom: 2px; }
+.tk-sticker.offer { background: var(--blue); color: var(--on-blue); }
+.tk-wrap:hover .tk-sticker { transform: rotate(4deg) scale(1.06); transition: transform 180ms ease-out; }
+.market .tickets { margin-top: 6px; }
+.market h3 { margin: 18px 0 10px; }
+
+/* The price board: every listing as a green flag planted at its moment, offers as blue ones below. */
+.mboard { display: block; width: 100%; overflow: visible; margin: 2px 0 6px; }
+.mboard text { font-family: var(--font); }
+.mb-line { stroke: var(--ink); stroke-width: 1.5; }
+.mb-zone { fill: url(#mb-hatch); }
+.mb-hatch { stroke: var(--ink); stroke-width: 1.2; opacity: 0.18; }
+.mb-month { stroke: var(--muted); }
+.mb-month-label { font-size: 11px; fill: var(--muted); }
+.mb-tag { cursor: pointer; }
+.mb-tag rect { fill: var(--sale); }
+.mb-tag text { fill: var(--paper); font-size: 12px; font-weight: 760; }
+.mb-tag line { stroke: var(--sale); stroke-width: 1.5; }
+.mb-tag circle { fill: var(--sale); }
+.mb-tag.offer rect { fill: var(--paper); stroke: var(--blue); stroke-width: 1.5; }
+.mb-tag.offer text { fill: var(--blue); }
+.mb-tag.offer line { stroke: var(--blue); stroke-dasharray: 2 2; }
+.mb-tag.offer circle { fill: var(--blue); }
+.mb-tag:hover rect { filter: brightness(1.08); }
+.mb-legend { font-size: 11px; fill: var(--muted); }
+.tk-len { display: flex; flex-direction: column; line-height: 1.1; }
+.tk-len small { font-size: 11px; opacity: 0.8; }
+/* On a green "for sale" card the sticker flips, so it doesn't melt into the card. */
+.tk-wrap:has(.tk.sale) .tk-sticker { background: var(--paper); color: var(--sale); box-shadow: 0 0 0 3px var(--sale), 0 6px 14px rgba(0, 0, 0, 0.18); }

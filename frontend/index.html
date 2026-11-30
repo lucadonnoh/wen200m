@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>wen 200M?</title>
+    <meta name="description" content="Guess the moment Ethereum mainnet first produces a block with a 200M gas limit. The closest guess takes the pot. Settled onchain from block headers, no oracle." />
+    <meta property="og:title" content="wen 200M?" />
+    <meta property="og:description" content="Guess when Ethereum first hits a 200M gas limit. Closest guess takes the pot. No oracle." />
+    <meta property="og:type" content="website" />
+    <!-- Before launch: add og:image / twitter:image with an absolute https:// URL on the live domain. -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1636" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div id="wallet"></div>
+    </header>
+
+    <main>
+      <!-- The question, then the stakes: what a ticket costs and what the closest one takes. -->
+      <section class="lead">
+        <h1><span class="h-now">Ethereum's gas limit is <span class="cur" id="cur">60M</span>.</span> <span class="h-ask">When will it hit <span class="goal">200M</span>?</span></h1>
+        <p class="lede" id="lede">Closest guess takes the pot.</p>
+        <p class="news" id="news" hidden></p>
+        <div class="stakes" id="tally"></div>
+        <p class="you-line" id="you-line" hidden></p>
+      </section>
+
+      <!-- The tuner: drag the dial of time under the needle. Every guess owns the stretch closest to it. -->
+      <section class="tuner" id="tuner" hidden>
+        <div class="tuner-head">
+          <h2>Pick your slot</h2>
+          <p class="tuner-hint" id="tuner-hint"></p>
+        </div>
+        <div class="season" id="season" title="Tap to jump"></div>
+        <svg class="zoomlink" id="zoomlink" aria-hidden="true"></svg>
+        <div class="dial" id="dial" tabindex="0" role="slider" aria-label="Your guess. Drag, or use the arrow keys: Shift for an hour, Page Up and Down for a day."></div>
+        <div class="controls">
+          <div class="stake" id="stake"></div>
+          <div class="readout">
+            <div class="ro-when">
+              <label class="ro-date"><span id="ro-date-text"></span><input id="ro-date" type="date" aria-label="Day, UTC" /></label>
+              <label class="ro-time" id="ro-time-wrap"><span id="ro-time-text"></span> <span class="ro-utc">UTC</span><input id="ballot-time" type="time" step="1" aria-label="Time of day, UTC" /></label>
+            </div>
+            <div class="ballot-wheel" id="wheel-wrap"><div id="wheel"></div></div>
+            <label class="ro-slot" id="ro-slot-wrap" title="Each ticket is one beacon slot: one block time, owned by one person.">slot <input id="ballot-slot" type="number" inputmode="numeric" min="0" step="1" aria-label="Beacon slot" /></label>
+          </div>
+          <div class="pay">
+            <div class="pay-price" id="ballot-price" title="Sent with 1% extra in case the price ticks up. The rest is refunded."><span class="pay-eth"><span data-live="eth"></span><span class="unit">ETH</span></span><span class="pay-usd" data-meter-usd></span><span class="pay-total" id="pay-total"></span></div>
+            <div class="pay-price" id="trade-price"></div>
+            <div class="ballot-action" id="ballot-action"></div>
+            <div id="trade-form"></div>
+          </div>
+          <div class="cart" id="cart"></div>
+          <div class="ballot-feedback" id="ballot-feedback"></div>
+        </div>
+      </section>
+
+      <!-- Your tickets: one stub per NFT you own. -->
+      <section id="mine" hidden></section>
+
+      <!-- The market: Seaport listings and offers on tickets. -->
+      <section class="market" id="market" hidden></section>
+
+      <!-- The chain, live: every block's proposer votes the limit up, down, or holds it. -->
+      <section class="chain">
+        <div class="strip" id="strip" aria-hidden="true"></div>
+        <div class="strip-meta"><span id="strip-left">Ethereum gas limit</span><span id="strip-right"></span></div>
+      </section>
+
+      <section class="guesses" id="feed" hidden></section>
+      <section class="block" id="all" hidden></section>
+      <section class="block" id="resolve" hidden></section>
+
+      <footer class="foot" id="foot"></footer>
+    </main>
+
+
+    <!-- While the dial is on screen but its Buy button isn't (short screens, phones). -->
+    <div class="buybar" id="buybar" hidden>
+      <span class="bb-info"><span class="bb-when" id="bb-when"></span><span class="bb-price" data-meter-usd></span></span>
+      <div class="bb-action" id="bb-action"></div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
