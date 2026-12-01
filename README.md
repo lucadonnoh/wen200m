@@ -7,7 +7,8 @@ goes into one pot, and **the closest guess takes it**. There is no oracle, admin
 the moment is proven with block headers that the contract checks against Ethereum's own block
 hashes.
 
-**The contracts are not audited by a human. A bug could mean losing funds. Use at your own risk.**
+The contracts are not externally audited. The internal reviews are in [`audits/`](audits/). Use at
+your own risk.
 
 ## Deployment (Ethereum mainnet)
 
@@ -55,8 +56,9 @@ limitation.
 
 ## Assurance
 
-Reviewed by AI models (Claude Fable nine times, GPT-6.1 Sol three times, Gemini twice) with no
-critical or high findings. Unit, fuzz and invariant tests (Foundry, Echidna, Medusa), mutation
+Reviewed by AI models (Claude Fable nine times, GPT-6.1 Sol three times, Gemini twice) until no
+review found anything of medium severity or above in the contracts: the reports are in
+[`audits/`](audits/). Unit, fuzz and invariant tests (Foundry, Echidna, Medusa), mutation
 testing, differential tests against real headers, and models in Lean, Coq, TLA+ and Kontrol
 ([`formal/`](formal/)). Launch and incident runbook: [docs/LAUNCH.md](docs/LAUNCH.md); threat model:
 [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).

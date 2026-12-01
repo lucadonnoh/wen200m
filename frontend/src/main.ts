@@ -2345,7 +2345,7 @@ function renderFoot() {
   const repo = `<a class="foot-icon" href="${REPO}" target="_blank" rel="noopener" title="Source code on GitHub" aria-label="Source code on GitHub">${GITHUB_ICON}</a>`;
   setHTML(
     "foot",
-    `<div><p>Settled from block headers. No oracle, no admin, no fees.</p><p class="foot-risk">The contracts are not audited. A bug could mean losing your funds. Use at your own risk.</p></div><nav class="foot-links" aria-label="Contract and code">${code}${repo}</nav>`,
+    `<div><p>Settled from block headers. No oracle, no admin, no fees.</p><p>Not externally audited. The <a href="${REPO}/tree/main/audits" target="_blank" rel="noopener">internal reviews</a> are in the repo. Use at your own risk.</p></div><nav class="foot-links" aria-label="Contract and code">${code}${repo}</nav>`,
   );
 }
 
