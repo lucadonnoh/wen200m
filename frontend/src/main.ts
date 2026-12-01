@@ -16,6 +16,7 @@ import {
   createWalletClient,
   custom,
   defineChain,
+  fallback,
   http,
 } from "viem";
 import { foundry, hoodi, mainnet, sepolia } from "viem/chains";
@@ -59,12 +60,12 @@ const chain =
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [cfg.RPC_URL] } },
   });
-// Public RPCs such as drpc reject batches of more than a few calls.
-const client = createPublicClient({ chain, transport: http(cfg.RPC_URL, { batch: { batchSize: 3 } }), pollingInterval: cfg.POLL_MS }) as PublicClient;
+/** Each RPC in turn: a failure (down, rate limited, a range it won't serve) moves to the next.
+ *  Public RPCs such as drpc reject batches of more than a few calls. */
+const rpcs = (urls: string[]) => fallback(urls.map((u) => http(u, { batch: { batchSize: 3 }, retryCount: 1 })));
+const client = createPublicClient({ chain, transport: rpcs(cfg.RPC_URLS), pollingInterval: cfg.POLL_MS }) as PublicClient;
 const mainnetClient = (
-  cfg.CHAIN_ID === 1
-    ? client
-    : createPublicClient({ chain: mainnet, transport: http(cfg.MAINNET_RPC_URL, { batch: { batchSize: 3 } }), pollingInterval: cfg.POLL_MS })
+  cfg.CHAIN_ID === 1 ? client : createPublicClient({ chain: mainnet, transport: rpcs(cfg.MAINNET_RPC_URLS), pollingInterval: cfg.POLL_MS })
 ) as PublicClient;
 const explorer = cfg.EXPLORERS[cfg.CHAIN_ID];
 const POOL = cfg.POOL;
@@ -977,7 +978,7 @@ function nameOf(a: string): string | null {
   return S.names.get(a) ?? null;
 }
 
-const lookupNames = createNames(cfg.MAINNET_RPC_URL);
+const lookupNames = createNames(cfg.MAINNET_RPC_URLS);
 const nameQueue = new Set<string>();
 function lookupName(a: string) {
   S.names.set(a, null);

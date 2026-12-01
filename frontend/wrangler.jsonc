@@ -1,0 +1,14 @@
+// The site on Cloudflare (Workers static assets): `npm run build`, then `npx wrangler deploy`.
+// public/_headers sets the response headers (no framing). Custom domains are attached on deploy.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "gaslimit-fun",
+  "compatibility_date": "2026-11-20",
+  "assets": { "directory": "./dist" },
+  "routes": [
+    { "pattern": "gaslimit.fun", "custom_domain": true },
+    { "pattern": "www.gaslimit.fun", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false
+}

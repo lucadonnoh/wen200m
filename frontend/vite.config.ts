@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { type Plugin, defineConfig, loadEnv } from "vite";
 
 // Dev only: `VITE_RPC_URL=/rpc` sends chain requests through this server to a local node, so the
@@ -43,8 +44,11 @@ export default defineConfig(({ command, mode }) => {
       env.VITE_CHAIN_ID && env.VITE_CHAIN_ID !== "1" && `VITE_CHAIN_ID is ${env.VITE_CHAIN_ID}, not 1`,
       !env.VITE_POOL_ADDRESS && "VITE_POOL_ADDRESS is missing",
       !env.VITE_DEPLOY_BLOCK && "VITE_DEPLOY_BLOCK is missing",
-      env.VITE_RPC_URL?.startsWith("/") && `VITE_RPC_URL is ${env.VITE_RPC_URL}, a dev-server proxy`,
-      env.VITE_MAINNET_RPC_URL?.startsWith("/") && `VITE_MAINNET_RPC_URL is ${env.VITE_MAINNET_RPC_URL}, a dev-server proxy`,
+      // A same-origin path only works if this site serves it (functions/rpc.ts on Cloudflare Pages).
+      ...[env.VITE_RPC_URL, env.VITE_MAINNET_RPC_URL]
+        .flatMap((v) => (v ?? "").split(",").map((u) => u.trim()))
+        .filter((u) => u.startsWith("/") && !(u === "/rpc" && existsSync("functions/rpc.ts")))
+        .map((u) => `${u} is a dev-server proxy path`),
     ].filter(Boolean);
     if (problems.length) throw new Error(`Not a mainnet build: ${problems.join("; ")}. Set them (e.g. in .env.production.local), or ALLOW_TEST_BUILD=1.`);
   }

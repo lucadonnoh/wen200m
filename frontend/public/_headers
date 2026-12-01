@@ -1,0 +1,8 @@
+# Cloudflare Pages response headers (static hosts that read _headers). The page's own <meta> CSP
+# can't forbid framing: only a header can, so no other site can overlay its buttons (clickjacking).
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()

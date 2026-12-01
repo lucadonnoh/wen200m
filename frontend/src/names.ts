@@ -7,7 +7,7 @@
 // it, so look-alikes (a Cyrillic "а" in "vitalik"), bidi and zero-width tricks can't pass as
 // someone else.
 import { createEthereumNames } from "@1001-digital/ethereum-names";
-import { type Address, type PublicClient, createPublicClient, http } from "viem";
+import { type Address, type PublicClient, createPublicClient, fallback, http } from "viem";
 import { mainnet } from "viem/chains";
 import { normalize } from "viem/ens";
 
@@ -31,11 +31,12 @@ function ownSuffix(system: string | null, name: string): boolean {
 }
 
 /** Returns a lookup: an address's verified, normalized primary name, or null. Throws if the RPC fails. */
-export function createNames(rpcUrl: string): (address: Address) => Promise<string | null> {
+export function createNames(rpcUrls: string | string[]): (address: Address) => Promise<string | null> {
+  const urls = typeof rpcUrls === "string" ? [rpcUrls] : rpcUrls;
   // No CCIP-Read: off-chain gateways would learn which addresses this page shows.
   const client = createPublicClient({
     chain: mainnet,
-    transport: http(rpcUrl, { timeout: 8_000, retryCount: 1 }),
+    transport: fallback(urls.map((u) => http(u, { timeout: 8_000, retryCount: 1 }))),
     batch: { multicall: true },
     ccipRead: false,
   }) as PublicClient;

@@ -5,20 +5,24 @@ const env = import.meta.env;
 /** The deployed MomentPool. Without it the page explains how to configure one. */
 export const POOL = (isAddress(env.VITE_POOL_ADDRESS ?? "") ? env.VITE_POOL_ADDRESS : undefined) as Address | undefined;
 export const CHAIN_ID = Number(env.VITE_CHAIN_ID || 1);
-/** Use a dedicated RPC in production. The public default is rate limited.
- *  A path like "/rpc" resolves against the page, for the dev proxy in vite.config.ts. */
-const rpc = env.VITE_RPC_URL || "https://ethereum-rpc.publicnode.com";
-export const RPC_URL: string = rpc.startsWith("/") ? new URL(rpc, window.location.origin).toString() : rpc;
-/** WalletConnect (Reown) project, for phone wallets: the same one gwei-names uses. Its allowed
- *  domains must include this site's. Set VITE_WALLETCONNECT_PROJECT_ID to change it, or to empty to
- *  turn WalletConnect off. */
-export const WALLETCONNECT_PROJECT_ID: string = env.VITE_WALLETCONNECT_PROJECT_ID ?? "1e8390ef1c1d8a185e035912a1409749";
+/** Free public mainnet RPCs that answer browsers (CORS) and the page's 9,000-block log queries,
+ *  then two that answer only small ones (the page falls back past them on a range error). */
+const PUBLIC_RPCS = ["https://ethereum-rpc.publicnode.com", "https://rpc.mevblocker.io", "https://eth.drpc.org", "https://1rpc.io/eth"];
+const absolute = (u: string) => (u.startsWith("/") ? new URL(u, window.location.origin).toString() : u);
+const list = (v: string | undefined) => (v ?? "").split(",").map((u) => u.trim()).filter(Boolean).map(absolute);
+/** The pool's chain, tried in order (each one's failure moves to the next). Comma-separated in
+ *  VITE_RPC_URL; a path like "/rpc" resolves against the page (the dev proxy in vite.config.ts). */
+export const RPC_URLS: string[] = list(env.VITE_RPC_URL).length ? list(env.VITE_RPC_URL) : PUBLIC_RPCS;
+export const RPC_URL: string = RPC_URLS[0];
+/** WalletConnect (Reown) project for phone wallets: "wen 200M", allowlisted for gaslimit.fun and
+ *  www.gaslimit.fun only. Set VITE_WALLETCONNECT_PROJECT_ID to change it, or to empty to turn
+ *  WalletConnect off. */
+export const WALLETCONNECT_PROJECT_ID: string = env.VITE_WALLETCONNECT_PROJECT_ID ?? "05581dfb85efb76807c874bd51c9a88d";
 /** Block the pool was deployed in. Ticket history is read from here. */
 export const DEPLOY_BLOCK = BigInt(env.VITE_DEPLOY_BLOCK || 0);
 /** The game is about mainnet, so the live gas limit, block strip, ENS names and the Chainlink
  *  ETH/USD price are always read from mainnet, even when the pool runs on a test chain. */
-const mainnetRpc: string = env.VITE_MAINNET_RPC_URL || (CHAIN_ID === 1 ? RPC_URL : "https://ethereum-rpc.publicnode.com");
-export const MAINNET_RPC_URL: string = mainnetRpc.startsWith("/") ? new URL(mainnetRpc, window.location.origin).toString() : mainnetRpc;
+export const MAINNET_RPC_URLS: string[] = list(env.VITE_MAINNET_RPC_URL).length ? list(env.VITE_MAINNET_RPC_URL) : CHAIN_ID === 1 ? RPC_URLS : PUBLIC_RPCS;
 /** Beacon chain genesis times. Blocks only happen at slot times: genesis + 12s × slot.
  *  A local chain mimics mainnet. */
 const GENESIS: Record<number, number> = { 1: 1_606_824_023, 11155111: 1_655_733_600, 560048: 1_742_213_400 };
