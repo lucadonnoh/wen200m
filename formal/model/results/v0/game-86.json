@@ -1,0 +1,94 @@
+{
+ "seed": 86,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "942870161052722",
+  "doublingPeriod": "21940",
+  "priceFlatAt": "1796318026",
+  "genesis": "1784099859",
+  "slotSeconds": "12",
+  "minHorizon": "427526",
+  "deadline": "1796688210",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076686",
+  "deadline": "1796688210",
+  "minHorizon": "427526",
+  "doublingPeriod": "21940",
+  "basePrice": "942870161052722",
+  "capTime": "1796318026",
+  "genesisTime": "1784099859",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796318031",
+   "a": {
+    "k": "transfer",
+    "from": 6,
+    "owner": 5,
+    "to": 7,
+    "id": "5408312105062921",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796330691",
+   "a": {
+    "k": "approve",
+    "from": 4,
+    "spender": 2,
+    "id": "752328896162839",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796330727",
+   "a": {
+    "k": "seed",
+    "from": 2,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 86,
+   "step": 1,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 6,
+    "owner": 5,
+    "to": 7,
+    "id": "5408312105062921",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796318031"
+  },
+  {
+   "seed": 86,
+   "step": 3,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 2,
+    "value": "0"
+   },
+   "t": "1796330727"
+  }
+ ]
+}

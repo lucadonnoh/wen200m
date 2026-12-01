@@ -1,0 +1,119 @@
+{
+ "seed": 10137,
+ "mode": "free",
+ "cfg": {
+  "start": "1796044305",
+  "basePrice": "925674975257462",
+  "doublingPeriod": "49256",
+  "priceFlatAt": "1796586121",
+  "genesis": "1719571567",
+  "slotSeconds": "7",
+  "minHorizon": "326130",
+  "deadline": "1797205554",
+  "threshold": "31178660",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31178660",
+  "startTime": "1796044305",
+  "deadline": "1797205554",
+  "minHorizon": "326130",
+  "doublingPeriod": "49256",
+  "basePrice": "925674975257462",
+  "capTime": "1796586121",
+  "genesisTime": "1719571567",
+  "slotSeconds": "7"
+ },
+ "steps": [
+  {
+   "t": "1796092395",
+   "a": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 6,
+    "id": "8941237098167217",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796100739",
+   "a": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "over",
+    "frac": 0.0004799288395550102
+   }
+  },
+  {
+   "t": "1796102342",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 2,
+    "id": "18446744073709551617",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796102356",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "10980790",
+     "10983459"
+    ],
+    "pay": "over",
+    "frac": 0.0008770042539797723
+   }
+  },
+  {
+   "t": "1796102377",
+   "a": {
+    "k": "claim",
+    "from": 2,
+    "id": "10983459",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796879424",
+   "a": {
+    "k": "void",
+    "from": 6,
+    "ids": [
+     "10980790",
+     "18446744073709551617",
+     "18446744073709551617"
+    ]
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10137,
+   "step": 6,
+   "kind": "view:salesOpen",
+   "detail": "salesOpen: chain true vs model false",
+   "action": {
+    "k": "void",
+    "from": 6,
+    "ids": [
+     "10980790",
+     "18446744073709551617",
+     "18446744073709551617"
+    ]
+   },
+   "t": "1796879424"
+  }
+ ]
+}

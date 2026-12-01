@@ -1,0 +1,175 @@
+{
+ "seed": 20025,
+ "mode": "mainnet",
+ "base": "1796079056",
+ "deployAt": "1796079058",
+ "cfg": {
+  "start": "1796068236",
+  "basePrice": "937842804451781",
+  "doublingPeriod": "290941",
+  "priceFlatAt": "1796156724",
+  "genesis": "1766757322",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1796620313",
+  "threshold": "30964202",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30964202",
+  "startTime": "1796068236",
+  "deadline": "1796620313",
+  "minHorizon": "86400",
+  "doublingPeriod": "290941",
+  "basePrice": "937842804451781",
+  "capTime": "1796156724",
+  "genesisTime": "1766757322",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796081638",
+   "a": {
+    "k": "claim",
+    "from": 6,
+    "id": "8750589127401278",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796092750",
+   "a": {
+    "k": "setOp",
+    "from": 3,
+    "op": 7,
+    "on": false
+   }
+  },
+  {
+   "t": "1796100334",
+   "a": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 4,
+    "to": 6,
+    "id": "4862008305585870",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796108842",
+   "a": {
+    "k": "setOp",
+    "from": 3,
+    "op": 5,
+    "on": true
+   }
+  },
+  {
+   "t": "1796116114",
+   "a": {
+    "k": "mine",
+    "n": 3,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796116174",
+   "a": {
+    "k": "finalize",
+    "from": 0
+   }
+  },
+  {
+   "t": "1796156734",
+   "a": {
+    "k": "force",
+    "from": 5,
+    "value": "4061277935135264",
+    "how": "selfdestruct"
+   }
+  },
+  {
+   "t": "1796164378",
+   "a": {
+    "k": "buyMany",
+    "from": 3,
+    "slots": [
+     "2467548",
+     "2464207",
+     "2464214",
+     "2457788",
+     "2477770",
+     "2481840"
+    ],
+    "pay": "over",
+    "frac": 0.29500634257385877
+   }
+  },
+  {
+   "t": "1796329774",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 3,
+    "to": 8,
+    "id": "2457788",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "31580212"
+   }
+  },
+  {
+   "t": "1796329810",
+   "a": {
+    "k": "proveNow",
+    "from": 4,
+    "raise": false
+   }
+  },
+  {
+   "t": "1796335186",
+   "a": {
+    "k": "approve",
+    "from": 3,
+    "spender": 1,
+    "id": "2457788",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796533918",
+   "a": {
+    "k": "seed",
+    "from": 1,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20025,
+   "step": 13,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 1,
+    "value": "0"
+   },
+   "t": "1796533918"
+  }
+ ]
+}

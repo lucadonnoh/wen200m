@@ -1,0 +1,83 @@
+APRProof: test%MomentPoolKontrol.prove_claim_atMostOnce(uint256,uint256,address):0
+    status: ProofStatus.PENDING
+    admitted: False
+    nodes: 25
+    pending: 3
+    failing: 0
+    vacuous: 0
+    stuck: 0
+    terminal: 4
+    refuted: 0
+    bounded: 0
+    execution time: 0s
+Subproofs: 0
+
+APRProof: test%MomentPoolKontrol.prove_claim_preservesSolvency(uint256,uint256,uint256):0
+    status: ProofStatus.PENDING
+    admitted: False
+    nodes: 14
+    pending: 2
+    failing: 0
+    vacuous: 0
+    stuck: 0
+    terminal: 2
+    refuted: 0
+    bounded: 0
+    execution time: 0s
+Subproofs: 0
+
+APRProof: test%MomentPoolKontrol.prove_claim_revertsWithoutWinners(uint256,uint256,address):0
+    status: ProofStatus.PENDING
+    admitted: False
+    nodes: 49
+    pending: 11
+    failing: 0
+    vacuous: 0
+    stuck: 0
+    terminal: 3
+    refuted: 0
+    bounded: 0
+    execution time: 0s
+Subproofs: 0
+
+APRProof: test%MomentPoolKontrol.prove_refund_revertsWithWinners(uint256,address,address):0
+    status: ProofStatus.PENDING
+    admitted: False
+    nodes: 69
+    pending: 10
+    failing: 0
+    vacuous: 0
+    stuck: 0
+    terminal: 8
+    refuted: 0
+    bounded: 0
+    execution time: 0s
+Subproofs: 0
+
+APRProof: test%MomentPoolKontrol.prove_refund_zeroRecipientReverts(uint256,address):0
+    status: ProofStatus.PASSED
+    admitted: False
+    nodes: 38
+    pending: 0
+    failing: 0
+    vacuous: 0
+    stuck: 0
+    terminal: 10
+    refuted: 0
+    bounded: 0
+    execution time: 4m 25s
+Subproofs: 0
+
+APRProof: test%MomentPoolKontrol.setUp():0
+    status: ProofStatus.PASSED
+    admitted: False
+    nodes: 14
+    pending: 0
+    failing: 0
+    vacuous: 0
+    stuck: 0
+    terminal: 2
+    refuted: 0
+    bounded: 0
+    execution time: 1m 26s
+Subproofs: 0

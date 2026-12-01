@@ -27,6 +27,7 @@ export function createWheel(host: HTMLElement, opts: WheelOptions) {
   let detent = 0; // the detent the wheel last reported
   let velocity = 0; // radians per ms, while coasting
   let coasting = 0;
+  let spinning = false; // coasting or settling onto a detent after a flick or a scroll
 
   const radius = () => wheel.clientWidth / (2 * Math.sin(ARC));
 
@@ -66,10 +67,16 @@ export function createWheel(host: HTMLElement, opts: WheelOptions) {
   /** Eases the wheel onto the nearest detent once it stops. */
   function snap() {
     const target = Math.round(angle / STEP) * STEP;
-    if (reduceMotion) return turn(target - angle);
+    if (reduceMotion) {
+      spinning = false;
+      return turn(target - angle);
+    }
     const step = () => {
       const diff = target - angle;
-      if (Math.abs(diff) < 0.0005) return turn(diff);
+      if (Math.abs(diff) < 0.0005) {
+        spinning = false;
+        return turn(diff);
+      }
       turn(diff * 0.3);
       requestAnimationFrame(step);
     };
@@ -109,6 +116,7 @@ export function createWheel(host: HTMLElement, opts: WheelOptions) {
     if (!wheel.hasPointerCapture(e.pointerId)) return;
     wheel.releasePointerCapture(e.pointerId);
     wheel.classList.remove("grabbing");
+    spinning = true;
     if (reduceMotion || performance.now() - lastT > 80) return snap();
     coasting = requestAnimationFrame(() => coast(performance.now()));
   };
@@ -122,6 +130,7 @@ export function createWheel(host: HTMLElement, opts: WheelOptions) {
     (e) => {
       e.preventDefault();
       cancelAnimationFrame(coasting);
+      spinning = true;
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       turn(e.deltaMode === 1 || Math.abs(delta) >= 50 ? Math.sign(delta) * STEP : (delta / 40) * STEP);
       clearTimeout(idle);
@@ -142,6 +151,10 @@ export function createWheel(host: HTMLElement, opts: WheelOptions) {
   draw();
 
   return {
+    /** Whether the wheel is still turning on its own (coasting after a flick, or settling). */
+    get moving() {
+      return spinning;
+    },
     /** Keeps the slider's accessible value in step with the slot it controls. */
     describe(value: number, text: string) {
       wheel.setAttribute("aria-valuenow", String(value));

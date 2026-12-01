@@ -1,0 +1,90 @@
+{
+ "seed": 201,
+ "mode": "free",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "892986566531064",
+  "doublingPeriod": "47364",
+  "priceFlatAt": "1796597690",
+  "genesis": "1786837241",
+  "slotSeconds": "2",
+  "minHorizon": "86400",
+  "deadline": "1797312508",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076686",
+  "deadline": "1797312508",
+  "minHorizon": "86400",
+  "doublingPeriod": "47364",
+  "basePrice": "892986566531064",
+  "capTime": "1796597690",
+  "genesisTime": "1786837241",
+  "slotSeconds": "2"
+ },
+ "steps": [
+  {
+   "t": "1796095927",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "4768815",
+    "pay": "over",
+    "frac": 0.00016781347810663282
+   }
+  },
+  {
+   "t": "1796095931",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "4670068",
+     "4672544"
+    ],
+    "pay": "over",
+    "frac": 0.2565072760841101
+   }
+  },
+  {
+   "t": "1796095937",
+   "a": {
+    "k": "setOp",
+    "from": 3,
+    "op": 6,
+    "on": true
+   }
+  },
+  {
+   "t": "1796095943",
+   "a": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "over",
+    "frac": 0.0004368556009829045
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 201,
+   "step": 4,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x9965507d1a55bcc2695c58ba16fb37d819b0a4dc; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "over",
+    "frac": 0.0004368556009829045
+   },
+   "t": "1796095943"
+  }
+ ]
+}

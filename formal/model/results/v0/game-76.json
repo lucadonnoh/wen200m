@@ -1,0 +1,147 @@
+{
+ "seed": 76,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076687",
+  "basePrice": "762802670642528",
+  "doublingPeriod": "348232",
+  "priceFlatAt": "1796168082",
+  "genesis": "1778612067",
+  "slotSeconds": "12",
+  "minHorizon": "108470",
+  "deadline": "1796957339",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076687",
+  "deadline": "1796957339",
+  "minHorizon": "108470",
+  "doublingPeriod": "348232",
+  "basePrice": "762802670642528",
+  "capTime": "1796168082",
+  "genesisTime": "1778612067",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796076699",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "1474814",
+    "pay": "over",
+    "frac": 0.12522132589185983
+   }
+  },
+  {
+   "t": "1796168091",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "1522468",
+     "1496020",
+     "1474816"
+    ],
+    "pay": "fresh",
+    "frac": 0.49099822155369816
+   }
+  },
+  {
+   "t": "1796168127",
+   "a": {
+    "k": "refund",
+    "from": 2,
+    "to": 3
+   }
+  },
+  {
+   "t": "1796168163",
+   "a": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 3,
+    "id": "7206771617149391",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796175627",
+   "a": {
+    "k": "setOp",
+    "from": 1,
+    "op": 6,
+    "on": false
+   }
+  },
+  {
+   "t": "1796568843",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "1507327",
+    "pay": "over",
+    "frac": 0.00014826004633121192
+   }
+  },
+  {
+   "t": "1796568879",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "1496390",
+    "pay": "exact",
+    "frac": 0.1180334285523966
+   }
+  },
+  {
+   "t": "1796568903",
+   "a": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "exact",
+    "frac": 0.05059426346963644
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 76,
+   "step": 4,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 3,
+    "id": "7206771617149391",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796168163"
+  },
+  {
+   "seed": 76,
+   "step": 8,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "exact",
+    "frac": 0.05059426346963644
+   },
+   "t": "1796568903"
+  }
+ ]
+}

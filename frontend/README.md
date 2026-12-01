@@ -79,7 +79,7 @@ check the Origin, rate-limit per visitor) rather than putting a token in the pag
 ## Checks
 
 ```sh
-npm run build                         # typecheck + production build into dist/
+npm run build                         # typecheck + production build into dist/ (mainnet config only; ALLOW_TEST_BUILD=1 for others)
 anvil --port 8546 & npm run smoke     # data-layer end to end (no browser)
 ```
 

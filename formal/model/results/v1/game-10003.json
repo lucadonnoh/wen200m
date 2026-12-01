@@ -1,0 +1,100 @@
+{
+ "seed": 10003,
+ "mode": "free",
+ "cfg": {
+  "start": "1796079411",
+  "basePrice": "615994895872061",
+  "doublingPeriod": "168485",
+  "priceFlatAt": "1796493680",
+  "genesis": "1767741304",
+  "slotSeconds": "7",
+  "minHorizon": "418622",
+  "deadline": "1796512514",
+  "threshold": "30956083",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30956083",
+  "startTime": "1796079411",
+  "deadline": "1796512514",
+  "minHorizon": "418622",
+  "doublingPeriod": "168485",
+  "basePrice": "615994895872061",
+  "capTime": "1796493680",
+  "genesisTime": "1767741304",
+  "slotSeconds": "7"
+ },
+ "steps": [
+  {
+   "t": "1796077971",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 1,
+    "id": "7594291017261022",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796078062",
+   "a": {
+    "k": "mine",
+    "n": 4,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796078180",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 1,
+    "id": "562082164074304",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796078523",
+   "a": {
+    "k": "transfer",
+    "from": 6,
+    "owner": 3,
+    "to": 7,
+    "id": "6628758309856375",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796078544",
+   "a": {
+    "k": "proveNow",
+    "from": 6,
+    "raise": true
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10003,
+   "step": 5,
+   "kind": "proveNow:chain-rejects",
+   "detail": "model accepts, chain reverts BeforeStart",
+   "action": {
+    "k": "proveNow",
+    "from": 6,
+    "raise": true
+   },
+   "t": "1796078544"
+  }
+ ]
+}

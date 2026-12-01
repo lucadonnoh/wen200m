@@ -1,0 +1,31 @@
+diff --color -ru --color=never a/frontend/src/main.ts b4/frontend/src/main.ts
+--- a/frontend/src/main.ts	2026-11-30 23:33:26
++++ b/frontend/src/main.ts	2026-11-30 23:34:41
+@@ -531,6 +531,7 @@
+     accounts: (a) => {
+       if (!a[0]) return disconnect();
+       S.account = a[0];
++      S.form = null; // a sell or offer form was for the previous account
+       refresh();
+     },
+     chain: (id) => {
+@@ -1405,6 +1406,9 @@
+  *  isn't needed returns null and is skipped. */
+ async function runSteps(key: string, done: string, steps: { note: string; send: (account: Address) => Promise<Hash | null> }[]) {
+   if (S.pending.has(key) || !S.account) return;
++  // Every step is for the account that started the flow. If the wallet switches accounts midway
++  // (wrap from one, approve and post from another), stop instead of carrying on as someone else.
++  const account = S.account;
+   S.pending.add(key);
+   S.errors.delete("trade");
+   S.notes.delete("trade");
+@@ -1413,7 +1417,8 @@
+     for (let i = 0; i < steps.length; i++) {
+       S.notes.set("trade", steps.length > 1 ? `${steps[i].note} (step ${i + 1} of ${steps.length})…` : `${steps[i].note}…`);
+       render();
+-      const hash = await steps[i].send(S.account!);
++      if (S.account?.toLowerCase() !== account.toLowerCase()) throw new Error("Your wallet switched accounts. Nothing more was sent; start again.");
++      const hash = await steps[i].send(account);
+       if (!hash) continue;
+       const receipt = await client.waitForTransactionReceipt({ hash });
+       if (receipt.status !== "success") throw new Error("The transaction reverted.");

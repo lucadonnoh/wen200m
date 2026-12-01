@@ -1,0 +1,131 @@
+{
+ "seed": 268,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "915698934410550",
+  "doublingPeriod": "26620",
+  "priceFlatAt": "1796136963",
+  "genesis": "1731935522",
+  "slotSeconds": "12",
+  "minHorizon": "302896",
+  "deadline": "1798538763",
+  "threshold": "30400477",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30400477",
+  "startTime": "1796076686",
+  "deadline": "1798538763",
+  "minHorizon": "302896",
+  "doublingPeriod": "26620",
+  "basePrice": "915698934410550",
+  "capTime": "1796136963",
+  "genesisTime": "1731935522",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796172650",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 7,
+    "id": "2010695792665802",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796172674",
+   "a": {
+    "k": "transfer",
+    "from": 7,
+    "owner": 2,
+    "to": 7,
+    "id": "5355795531438050",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796172710",
+   "a": {
+    "k": "finalize",
+    "from": 3
+   }
+  },
+  {
+   "t": "1796172746",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "5473660",
+    "pay": "over",
+    "frac": 0.46441153925082085
+   }
+  },
+  {
+   "t": "1796172770",
+   "a": {
+    "k": "buyLater",
+    "from": 3,
+    "pay": "over",
+    "frac": 0.0005635428368803114
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 268,
+   "step": 1,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 7,
+    "id": "2010695792665802",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796172650"
+  },
+  {
+   "seed": 268,
+   "step": 2,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 7,
+    "owner": 2,
+    "to": 7,
+    "id": "5355795531438050",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796172674"
+  },
+  {
+   "seed": 268,
+   "step": 5,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x90f79bf6eb2c4f870365e785982e1f101e93b906; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 3,
+    "pay": "over",
+    "frac": 0.0005635428368803114
+   },
+   "t": "1796172770"
+  }
+ ]
+}

@@ -14,6 +14,8 @@ export type Statics = {
   basePrice: bigint;
   maxPrice: bigint;
   noProofDelay: bigint; // without a proof, finalizing waits this long after the deadline
+  genesisTime: bigint; // slot ticket times: genesisTime + slot × slotSeconds
+  slotSeconds: bigint;
 };
 
 const STATIC_FIELDS = [
@@ -26,15 +28,17 @@ const STATIC_FIELDS = [
   "basePrice",
   "maxPrice",
   "NO_PROOF_DELAY",
+  "genesisTime",
+  "slotSeconds",
 ] as const;
 
 export async function readStatics(client: PublicClient, pool: Address): Promise<Statics> {
   const v = await Promise.all(
     STATIC_FIELDS.map((functionName) => client.readContract({ address: pool, abi: poolAbi, functionName })),
   );
-  const [threshold, startTime, deadline, minHorizon, doublingPeriod, capTime, basePrice, maxPrice, fd] =
+  const [threshold, startTime, deadline, minHorizon, doublingPeriod, capTime, basePrice, maxPrice, fd, genesisTime, slotSeconds] =
     v.map((x) => BigInt(x as bigint | number));
-  return { threshold, startTime, deadline, minHorizon, doublingPeriod, capTime, basePrice, maxPrice, noProofDelay: fd };
+  return { threshold, startTime, deadline, minHorizon, doublingPeriod, capTime, basePrice, maxPrice, noProofDelay: fd, genesisTime, slotSeconds };
 }
 
 export type Live = {
@@ -117,21 +121,24 @@ export async function readLive(client: PublicClient, pool: Address): Promise<Liv
   };
 }
 
-/** Winner and claimed flags for a few tickets (the user's, and the closest). Winners are found
- *  on-chain at finalization, so these are final. */
+/** Winner and claimed flags for a few tickets (the user's). Winners are found on-chain at
+ *  finalization, so these are final. One multicall, however many tickets. */
 export async function readTicketFlags(client: PublicClient, pool: Address, ids: bigint[]) {
   const flags = new Map<bigint, { winner: boolean; claimed: boolean }>();
-  await Promise.all(
-    ids.map(async (id) => {
-      const [winner, claimed] = await Promise.all([
-        client.readContract({ address: pool, abi: poolAbi, functionName: "isWinner", args: [id] }),
-        client.readContract({ address: pool, abi: poolAbi, functionName: "claimed", args: [id] }),
-      ]);
-      flags.set(id, { winner, claimed });
-    }),
-  );
+  if (!ids.length) return flags;
+  const r = await client.multicall({
+    multicallAddress: MULTICALL3,
+    allowFailure: false,
+    contracts: ids.flatMap((id) => [
+      { address: pool, abi: poolAbi, functionName: "isWinner", args: [id] } as const,
+      { address: pool, abi: poolAbi, functionName: "claimed", args: [id] } as const,
+    ]),
+  });
+  ids.forEach((id, i) => flags.set(id, { winner: r[2 * i] as boolean, claimed: r[2 * i + 1] as boolean }));
   return flags;
 }
+
+export const MULTICALL3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
 
 // ------------------------------------------------------------------ tickets, from events
 
@@ -142,16 +149,23 @@ const TRANSFER = parseAbiItem("event Transfer(address indexed from, address inde
 const LOG_CHUNK = 9_000n; // stays under common getLogs range limits
 
 /** Incrementally indexes Bought and Transfer logs, so owners stay current after NFT trades. */
+const TAIL = 8n; // blocks re-read on every sync: a lagging RPC node may have returned nothing for them
+
 export class TicketIndex {
   readonly tickets = new Map<bigint, Ticket>();
   private owners = new Map<bigint, Address>();
   private next: bigint;
+  private synced = -1n;
 
-  constructor(private client: PublicClient, private pool: Address, fromBlock: bigint) {
+  constructor(private client: PublicClient, private pool: Address, private fromBlock: bigint) {
     this.next = fromBlock;
   }
 
   async sync(toBlock: bigint) {
+    if (toBlock === this.synced) return;
+    // Read the last few blocks again. Replaying them is harmless: tickets are keyed by id, and their
+    // transfers come back in order, so each owner ends up as the latest one.
+    if (this.next > this.fromBlock + TAIL) this.next -= TAIL;
     while (this.next <= toBlock) {
       const end = this.next + LOG_CHUNK - 1n < toBlock ? this.next + LOG_CHUNK - 1n : toBlock;
       const range = { address: this.pool, fromBlock: this.next, toBlock: end } as const;
@@ -173,6 +187,7 @@ export class TicketIndex {
       }
       this.next = end + 1n;
     }
+    this.synced = toBlock;
     for (const t of this.tickets.values()) t.owner = this.owners.get(t.id) ?? t.owner;
   }
 
@@ -248,36 +263,129 @@ export async function gasTrend(client: PublicClient, threshold: bigint, lookback
 // ------------------------------------------------------------------ proving the crossing
 
 const HISTORY_WINDOW = 8_000n; // EIP-2935 serves 8191 blocks; keep a margin for the tx to land
-const SCAN_CHUNK = 64n;
+const SCAN_CHUNK = 32n; // blocks read together near the threshold, where few can be skipped
+const DENSE = 8n; // below this many skippable blocks, read in chunks instead of one at a time
+const RECHECK = 4n; // the newest blocks are read again each time (reorgs, lagging RPC nodes)
+// Each block moves the gas limit by less than 1/1024 of its parent's. Skipping assumes half that
+// pace (1/512), so a future fork that loosens the rule a little doesn't make the scan miss a block.
+const MAX_STEP = Math.log(1 + 1 / 512);
+
+/** How many blocks after one with gas limit `g` surely stay below `threshold`. */
+function blocksBelow(g: bigint, threshold: bigint): bigint {
+  if (g >= threshold) return 0n;
+  const n = Math.floor(Math.log(Number(threshold) / Number(g)) / MAX_STEP) - 1;
+  return n > 0 ? BigInt(n) : 0n;
+}
+
+export type Crossing = { number: bigint; timestamp: bigint };
 
 /**
- * Earliest block with gasLimit >= threshold that is still provable (inside the ~27h history window).
- * Walks back from the tip, and stops once the limit is clearly below the threshold.
+ * A quick answer while the full scan runs: the first block of the run of qualifying blocks that
+ * ends at `tip` (walking back from it until a block falls short). The full scan may still find an
+ * earlier one, before a dip.
  */
-export async function findEarliestCrossing(
-  client: PublicClient,
-  threshold: bigint,
-  notBefore: bigint,
-): Promise<{ number: bigint; timestamp: bigint } | null> {
-  const tip = await client.getBlockNumber();
+export async function runStart(client: PublicClient, tip: bigint, threshold: bigint, notBefore: bigint, before: bigint): Promise<Crossing | null> {
   const floor = tip > HISTORY_WINDOW ? tip - HISTORY_WINDOW : 0n;
-  let earliest: { number: bigint; timestamp: bigint } | null = null;
-  for (let hi = tip; hi >= floor; hi -= SCAN_CHUNK) {
-    const lo = hi - SCAN_CHUNK + 1n > floor ? hi - SCAN_CHUNK + 1n : floor;
-    const numbers = Array.from({ length: Number(hi - lo + 1n) }, (_, i) => lo + BigInt(i));
+  let earliest: Crossing | null = null;
+  for (let hi = tip; hi >= floor; hi -= 8n) {
+    const lo = hi - 7n > floor ? hi - 7n : floor;
+    const numbers = Array.from({ length: Number(hi - lo + 1n) }, (_, i) => hi - BigInt(i));
     const blocks = await Promise.all(numbers.map((blockNumber) => client.getBlock({ blockNumber })));
-    let max = 0n;
-    let beforeStart = false;
     for (const b of blocks) {
-      if (b.timestamp < notBefore) { beforeStart = true; continue; }
-      if (b.gasLimit > max) max = b.gasLimit;
-      if (b.gasLimit >= threshold && (!earliest || b.number < earliest.number)) {
-        earliest = { number: b.number, timestamp: b.timestamp };
-      }
+      if (b.gasLimit < threshold || b.timestamp < notBefore) return earliest;
+      if (b.timestamp < before) earliest = { number: b.number, timestamp: b.timestamp };
     }
-    if (beforeStart || max * 100n < threshold * 99n || lo === floor) break;
+    if (lo === floor) break;
   }
   return earliest;
+}
+
+/**
+ * Finds the earliest block with gasLimit >= threshold that the pool would accept and that is still
+ * provable (inside the ~27h history window). Reads each block at most once, apart from the newest
+ * few: far below the threshold it skips the blocks that can't reach it yet, and after the first
+ * scan it only reads the new ones. Keep one per page.
+ */
+export class CrossingWatch {
+  private cursor: bigint | null = null; // every block below this has been checked
+  private anchor: { number: bigint; gasLimit: bigint } | null = null; // the last block read
+  private found: Crossing[] = []; // qualifying blocks seen, ascending
+  private lastTip = -1n;
+  private skipping = true; // off for good once a chain breaks the gas limit rule (a local test chain can)
+
+  constructor(
+    private client: PublicClient,
+    private threshold: bigint,
+    private notBefore: bigint, // the pool's startTime
+    private before: bigint, // the pool's deadline
+  ) {}
+
+  /** The highest gas limit block `n` can have, given the anchor's, under the rule (with margin). */
+  private most(anchor: { number: bigint; gasLimit: bigint }, n: bigint): number {
+    return Number(anchor.gasLimit) * Math.exp(MAX_STEP * Number(n - anchor.number));
+  }
+
+  private breaksRule() {
+    this.skipping = false;
+    if (this.cursor !== null && this.anchor && this.cursor > this.anchor.number + 1n) this.cursor = this.anchor.number + 1n;
+    this.anchor = null;
+    this.lastTip = -1n;
+  }
+
+  /** The earliest qualifying block in the window, or null. `tip` is the latest block number and
+   *  `tipGasLimit` its gas limit. */
+  async scan(tip: bigint, tipGasLimit: bigint): Promise<Crossing | null> {
+    const floor = tip > HISTORY_WINDOW ? tip - HISTORY_WINDOW : 0n;
+    // The skips trust the gas limit rule. If the tip climbed faster than it allows (anvil's
+    // setBlockGasLimit does), stop skipping and read again what was skipped since the last block read.
+    if (this.skipping && this.anchor && tip > this.anchor.number && Number(tipGasLimit) > this.most(this.anchor, tip)) {
+      this.breaksRule();
+    }
+    if (tip !== this.lastTip) {
+      const redo = tip > RECHECK ? tip - RECHECK : 0n;
+      if (this.cursor !== null && this.cursor > redo) {
+        this.cursor = redo;
+        this.anchor = null;
+        this.found = this.found.filter((c) => c.number < redo);
+      }
+      if (this.cursor === null || this.cursor < floor) {
+        this.cursor = floor;
+        this.anchor = null;
+      }
+      for (;;) {
+        const cursor: bigint = this.cursor;
+        if (cursor > tip) break;
+        const skip = this.anchor && this.skipping ? this.anchor.number + blocksBelow(this.anchor.gasLimit, this.threshold) : -1n;
+        if (cursor <= skip) {
+          this.cursor = skip + 1n;
+          continue;
+        }
+        // Far below the threshold one block tells us to skip hundreds: read one at a time. Near it
+        // (or on a chain that breaks the rule) nearly every block must be read: read in chunks.
+        const dense = !this.skipping || (this.anchor !== null && blocksBelow(this.anchor.gasLimit, this.threshold) < DENSE);
+        const from: bigint = cursor;
+        const size = dense ? SCAN_CHUNK : 1n;
+        const to: bigint = from + size - 1n < tip ? from + size - 1n : tip;
+        const numbers = Array.from({ length: Number(to - from + 1n) }, (_, i) => from + BigInt(i));
+        const blocks = await Promise.all(numbers.map((blockNumber) => this.client.getBlock({ blockNumber })));
+        if (this.skipping && this.anchor && Number(blocks[0].gasLimit) > this.most(this.anchor, blocks[0].number)) {
+          this.breaksRule(); // the blocks skipped to get here may hold a crossing: read them
+          continue;
+        }
+        for (const b of blocks) {
+          if (b.gasLimit >= this.threshold && b.timestamp >= this.notBefore && b.timestamp < this.before) {
+            this.found.push({ number: b.number, timestamp: b.timestamp });
+          }
+        }
+        const last = blocks[blocks.length - 1];
+        this.anchor = { number: last.number, gasLimit: last.gasLimit };
+        this.cursor = to + 1n;
+      }
+      this.lastTip = tip;
+    }
+    this.found = this.found.filter((c) => c.number >= floor);
+    return this.found[0] ?? null;
+  }
 }
 
 /** Execution-layer header fields in RLP order. Forks only append. */

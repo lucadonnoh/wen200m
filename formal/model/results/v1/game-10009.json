@@ -1,0 +1,117 @@
+{
+ "seed": 10009,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796086129",
+  "basePrice": "235893871814608",
+  "doublingPeriod": "51556",
+  "priceFlatAt": "1796280695",
+  "genesis": "1683212941",
+  "slotSeconds": "12",
+  "minHorizon": "295209",
+  "deadline": "1796393105",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796086129",
+  "deadline": "1796393105",
+  "minHorizon": "295209",
+  "doublingPeriod": "51556",
+  "basePrice": "235893871814608",
+  "capTime": "1796280695",
+  "genesisTime": "1683212941",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796078053",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "9430026",
+    "pay": "under",
+    "frac": 0.7723691738832966
+   }
+  },
+  {
+   "t": "1796078233",
+   "a": {
+    "k": "plain",
+    "from": 4,
+    "value": "6347414833574331"
+   }
+  },
+  {
+   "t": "1796078245",
+   "a": {
+    "k": "mine",
+    "n": 267,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796081497",
+   "a": {
+    "k": "mine",
+    "n": 6,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796081797",
+   "a": {
+    "k": "plain",
+    "from": 5,
+    "value": "8763194654678044"
+   }
+  },
+  {
+   "t": "1796082049",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 4,
+    "id": "3426056066444641",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30000001"
+   }
+  },
+  {
+   "t": "1796082085",
+   "a": {
+    "k": "proveNow",
+    "from": 1,
+    "raise": false
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10009,
+   "step": 8,
+   "kind": "proveNow:chain-rejects",
+   "detail": "model accepts, chain reverts BeforeStart",
+   "action": {
+    "k": "proveNow",
+    "from": 1,
+    "raise": false
+   },
+   "t": "1796082085"
+  }
+ ]
+}

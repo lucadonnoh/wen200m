@@ -1,0 +1,129 @@
+{
+ "seed": 10055,
+ "mode": "free",
+ "cfg": {
+  "start": "1796082949",
+  "basePrice": "502989337426996",
+  "doublingPeriod": "542705",
+  "priceFlatAt": "1796494319",
+  "genesis": "1751646659",
+  "slotSeconds": "12",
+  "minHorizon": "396881",
+  "deadline": "1797086440",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796082949",
+  "deadline": "1797086440",
+  "minHorizon": "396881",
+  "doublingPeriod": "542705",
+  "basePrice": "502989337426996",
+  "capTime": "1796494319",
+  "genesisTime": "1751646659",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796086334",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "116899571634637"
+   }
+  },
+  {
+   "t": "1796086370",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "3739394"
+    ],
+    "pay": "under",
+    "frac": 0.17191862074362488
+   }
+  },
+  {
+   "t": "1796086961",
+   "a": {
+    "k": "setOp",
+    "from": 2,
+    "op": 6,
+    "on": true
+   }
+  },
+  {
+   "t": "1796099235",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "3780366",
+    "pay": "exactMinus1",
+    "frac": 0.0007146922613717616
+   }
+  },
+  {
+   "t": "1796107496",
+   "a": {
+    "k": "force",
+    "from": 4,
+    "value": "3267157737666914",
+    "how": "selfdestruct"
+   }
+  },
+  {
+   "t": "1796494319",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "3783080",
+     "3785139",
+     "1",
+     "3780659",
+     "3785549"
+    ],
+    "pay": "over",
+    "frac": 0.19257058784535527
+   }
+  },
+  {
+   "t": "1796494355",
+   "a": {
+    "k": "setOp",
+    "from": 3,
+    "op": 6,
+    "on": true
+   }
+  },
+  {
+   "t": "1796689559",
+   "a": {
+    "k": "seed",
+    "from": 2,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10055,
+   "step": 8,
+   "kind": "view:salesOpen",
+   "detail": "salesOpen: chain true vs model false",
+   "action": {
+    "k": "seed",
+    "from": 2,
+    "value": "0"
+   },
+   "t": "1796689559"
+  }
+ ]
+}

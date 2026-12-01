@@ -1,0 +1,139 @@
+{
+ "seed": 6,
+ "mode": "free",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "283742649765334",
+  "doublingPeriod": "84007",
+  "priceFlatAt": "1796530904",
+  "genesis": "1666078440",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1797322037",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076686",
+  "deadline": "1797322037",
+  "minHorizon": "86400",
+  "doublingPeriod": "84007",
+  "basePrice": "283742649765334",
+  "capTime": "1796530904",
+  "genesisTime": "1666078440",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796076722",
+   "a": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 4,
+    "to": 1,
+    "id": "8334637486644978",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796076734",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "10902771"
+    ],
+    "pay": "over",
+    "frac": 0.07576551310887933
+   }
+  },
+  {
+   "t": "1796093797",
+   "a": {
+    "k": "prove",
+    "from": 5,
+    "block": "19",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796093821",
+   "a": {
+    "k": "setOp",
+    "from": 4,
+    "op": 1,
+    "on": true
+   }
+  },
+  {
+   "t": "1796113554",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "10917965",
+    "pay": "under",
+    "frac": 0.8104993746772633
+   }
+  },
+  {
+   "t": "1796113566",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "10902771",
+     "10902771",
+     "10813440",
+     "10921718",
+     "10843462",
+     "10843462"
+    ],
+    "pay": "exact",
+    "frac": 0.00014036804421246052
+   }
+  },
+  {
+   "t": "1797235637",
+   "a": {
+    "k": "finalize",
+    "from": 1
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 6,
+   "step": 1,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 4,
+    "to": 1,
+    "id": "8334637486644978",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796076722"
+  },
+  {
+   "seed": 6,
+   "step": 7,
+   "kind": "view:salesOpen",
+   "detail": "salesOpen: chain true vs model false",
+   "action": {
+    "k": "finalize",
+    "from": 1
+   },
+   "t": "1797235637"
+  }
+ ]
+}

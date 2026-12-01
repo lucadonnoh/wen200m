@@ -1,0 +1,114 @@
+{
+ "seed": 10203,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796037026",
+  "basePrice": "885107524598688",
+  "doublingPeriod": "589496",
+  "priceFlatAt": "1796262142",
+  "genesis": "1709870882",
+  "slotSeconds": "12",
+  "minHorizon": "439950",
+  "deadline": "1796544068",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796037026",
+  "deadline": "1796544068",
+  "minHorizon": "439950",
+  "doublingPeriod": "589496",
+  "basePrice": "885107524598688",
+  "capTime": "1796262142",
+  "genesisTime": "1709870882",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796077994",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "7221025",
+     "7220527",
+     "7220527"
+    ],
+    "pay": "over",
+    "frac": 0.2543948315939158
+   }
+  },
+  {
+   "t": "1796079254",
+   "a": {
+    "k": "force",
+    "from": 4,
+    "value": "3734196422090670",
+    "how": "selfdestruct"
+   }
+  },
+  {
+   "t": "1796079554",
+   "a": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.45333645585162935
+   }
+  },
+  {
+   "t": "1796080202",
+   "a": {
+    "k": "buyMany",
+    "from": 1,
+    "slots": [
+     "7220870",
+     "7220778",
+     "7220849",
+     "7222766"
+    ],
+    "pay": "over",
+    "frac": 0.0008480447410363705
+   }
+  },
+  {
+   "t": "1796081594",
+   "a": {
+    "k": "buyLater",
+    "from": 4,
+    "pay": "over",
+    "frac": 0.45710219151044634
+   }
+  },
+  {
+   "t": "1796104118",
+   "a": {
+    "k": "setOp",
+    "from": 2,
+    "op": 6,
+    "on": true
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10203,
+   "step": 6,
+   "kind": "view:salesOpen",
+   "detail": "salesOpen: chain true vs model false",
+   "action": {
+    "k": "setOp",
+    "from": 2,
+    "op": 6,
+    "on": true
+   },
+   "t": "1796104118"
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 // Wallets, found the way gwei-names finds them: EIP-6963 announcements first (every installed wallet,
 // with its own name and icon), then legacy injected providers, then WalletConnect for phones and
 // other devices (loaded only when picked).
-import type { Address, EIP1193Provider } from "viem";
+import { type Address, type EIP1193Provider, isAddress } from "viem";
 
 export type WalletInfo = { uuid: string; name: string; icon: string; rdns: string };
 /** `key` is stable across sessions (EIP-6963 uuids are not), so a wallet can be remembered.
@@ -82,7 +82,10 @@ function loadWalletConnect(): Promise<WcModule> {
     s.onload = () => {
       const mod = (globalThis as Record<string, unknown>)["@walletconnect/ethereum-provider"] as { EthereumProvider?: WcModule } | undefined;
       if (mod?.EthereumProvider) resolve(mod.EthereumProvider);
-      else reject(new Error("WalletConnect didn't load. Try again."));
+      else {
+        wcScript = null;
+        reject(new Error("WalletConnect didn't load. Try again."));
+      }
     };
     s.onerror = () => {
       wcScript = null;
@@ -112,6 +115,7 @@ export async function walletConnect(o: WalletConnectOptions, restore = false): P
 
 export async function connect(provider: EIP1193Provider): Promise<{ account: Address; chainId: number }> {
   const [account] = (await provider.request({ method: "eth_requestAccounts" })) as Address[];
+  if (!account || !isAddress(account)) throw new Error("The wallet didn't share an account.");
   const chainId = Number(await provider.request({ method: "eth_chainId" }));
   return { account, chainId };
 }
@@ -119,7 +123,7 @@ export async function connect(provider: EIP1193Provider): Promise<{ account: Add
 /** The accounts a wallet already shares with this site, without asking (no popup). */
 export async function authorized(provider: EIP1193Provider): Promise<{ account: Address; chainId: number } | null> {
   const [account] = (await provider.request({ method: "eth_accounts" })) as Address[];
-  if (!account) return null;
+  if (!account || !isAddress(account)) return null;
   return { account, chainId: Number(await provider.request({ method: "eth_chainId" })) };
 }
 
@@ -130,14 +134,17 @@ export async function switchChain(provider: EIP1193Provider, chainId: number) {
 /** Follows account and chain changes; returns a function that stops. */
 export function listen(
   provider: EIP1193Provider,
-  handlers: { accounts: (a: Address[]) => void; chain: (id: number) => void },
+  handlers: { accounts: (a: Address[]) => void; chain: (id: number) => void; disconnect?: () => void },
 ): () => void {
   const accounts = (a: unknown) => handlers.accounts(a as Address[]);
   const chain = (id: unknown) => handlers.chain(Number(id));
+  const gone = () => handlers.disconnect?.();
   provider.on("accountsChanged", accounts);
   provider.on("chainChanged", chain);
+  if (handlers.disconnect) provider.on("disconnect", gone);
   return () => {
     provider.removeListener("accountsChanged", accounts);
     provider.removeListener("chainChanged", chain);
+    if (handlers.disconnect) provider.removeListener("disconnect", gone);
   };
 }

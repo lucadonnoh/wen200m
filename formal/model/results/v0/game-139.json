@@ -1,0 +1,122 @@
+{
+ "seed": 139,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "115903312659146",
+  "doublingPeriod": "336283",
+  "priceFlatAt": "1796174306",
+  "genesis": "1673755607",
+  "slotSeconds": "12",
+  "minHorizon": "322447",
+  "deadline": "1797833475",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076686",
+  "deadline": "1797833475",
+  "minHorizon": "322447",
+  "doublingPeriod": "336283",
+  "basePrice": "115903312659146",
+  "capTime": "1796174306",
+  "genesisTime": "1673755607",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796174315",
+   "a": {
+    "k": "buyMany",
+    "from": 3,
+    "slots": [
+     "10233575",
+     "10233627",
+     "10329459",
+     "10233571"
+    ],
+    "pay": "over",
+    "frac": 0.00018674279895983635
+   }
+  },
+  {
+   "t": "1796174327",
+   "a": {
+    "k": "claim",
+    "from": 3,
+    "id": "10329459",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796174363",
+   "a": {
+    "k": "claim",
+    "from": 3,
+    "id": "10329459",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796188343",
+   "a": {
+    "k": "refund",
+    "from": 5,
+    "to": 1
+   }
+  },
+  {
+   "t": "1796188355",
+   "a": {
+    "k": "finalize",
+    "from": 3
+   }
+  },
+  {
+   "t": "1796192483",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "10290582",
+     "10291552",
+     "10233571",
+     "10294783",
+     "10233573",
+     "10329460"
+    ],
+    "pay": "fresh",
+    "frac": 0.4346310798933953
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 139,
+   "step": 6,
+   "kind": "buyMany:chain-rejects",
+   "detail": "model accepts, chain reverts Underpaid",
+   "action": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "10290582",
+     "10291552",
+     "10233571",
+     "10294783",
+     "10233573",
+     "10329460"
+    ],
+    "pay": "fresh",
+    "frac": 0.4346310798933953
+   },
+   "t": "1796192483"
+  }
+ ]
+}

@@ -1,0 +1,162 @@
+{
+ "seed": 20023,
+ "mode": "free",
+ "base": "1796079056",
+ "deployAt": "1796079057",
+ "cfg": {
+  "start": "1796079057",
+  "basePrice": "906078290714971",
+  "doublingPeriod": "20728",
+  "priceFlatAt": "1796307065",
+  "genesis": "1784989000",
+  "slotSeconds": "2",
+  "minHorizon": "86400",
+  "deadline": "1796496789",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796079057",
+  "deadline": "1796496789",
+  "minHorizon": "86400",
+  "doublingPeriod": "20728",
+  "basePrice": "906078290714971",
+  "capTime": "1796307065",
+  "genesisTime": "1784989000",
+  "slotSeconds": "2"
+ },
+ "steps": [
+  {
+   "t": "1796307065",
+   "a": {
+    "k": "seed",
+    "from": 3,
+    "value": "2445623408273640"
+   }
+  },
+  {
+   "t": "1796410390",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 3,
+    "id": "3231635421700636",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796410392",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 6,
+    "id": "6549554458387000",
+    "safe": true,
+    "value": "1"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30727455"
+   }
+  },
+  {
+   "t": "1796410396",
+   "a": {
+    "k": "setOp",
+    "from": 5,
+    "op": 3,
+    "on": true
+   }
+  },
+  {
+   "t": "1796410400",
+   "a": {
+    "k": "claim",
+    "from": 4,
+    "id": "8738271621683795",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796410406",
+   "a": {
+    "k": "prove",
+    "from": 7,
+    "block": "21",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796416933",
+   "a": {
+    "k": "seed",
+    "from": 5,
+    "value": "7872120092743657"
+   }
+  },
+  {
+   "t": "1796430668",
+   "a": {
+    "k": "prove",
+    "from": 2,
+    "block": "24",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796430672",
+   "a": {
+    "k": "refund",
+    "from": 3,
+    "to": 8
+   }
+  },
+  {
+   "t": "1796447047",
+   "a": {
+    "k": "prove",
+    "from": 0,
+    "block": "26",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796447049",
+   "a": {
+    "k": "void",
+    "from": 7,
+    "ids": [
+     "18446744073709551621"
+    ]
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20023,
+   "step": 12,
+   "kind": "void:chain-accepts",
+   "detail": "model rejects with [NoSuchToken], chain succeeds",
+   "action": {
+    "k": "void",
+    "from": 7,
+    "ids": [
+     "18446744073709551621"
+    ]
+   },
+   "t": "1796447049"
+  }
+ ]
+}

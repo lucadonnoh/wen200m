@@ -1,0 +1,102 @@
+{
+ "seed": 20006,
+ "mode": "free",
+ "base": "1796079056",
+ "deployAt": "1796079057",
+ "cfg": {
+  "start": "1796079057",
+  "basePrice": "250505740155958",
+  "doublingPeriod": "30271",
+  "priceFlatAt": "1796441631",
+  "genesis": "1790912426",
+  "slotSeconds": "2",
+  "minHorizon": "433304",
+  "deadline": "1796980257",
+  "threshold": "31295738",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31295738",
+  "startTime": "1796079057",
+  "deadline": "1796980257",
+  "minHorizon": "433304",
+  "doublingPeriod": "30271",
+  "basePrice": "250505740155958",
+  "capTime": "1796441631",
+  "genesisTime": "1790912426",
+  "slotSeconds": "2"
+ },
+ "steps": [
+  {
+   "t": "1796084589",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "2802735",
+    "pay": "over",
+    "frac": 0.3083513785310313
+   }
+  },
+  {
+   "t": "1796084595",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "2802735",
+    "pay": "over",
+    "frac": 0.06331631156320125
+   }
+  },
+  {
+   "t": "1796092905",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "2807359"
+    ],
+    "pay": "fresh",
+    "frac": 0.0001465956466961652
+   }
+  },
+  {
+   "t": "1796092911",
+   "a": {
+    "k": "approve",
+    "from": 4,
+    "spender": 7,
+    "id": "2802735",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796101698",
+   "a": {
+    "k": "buyLater",
+    "from": 1,
+    "pay": "over",
+    "frac": 0.00007602465485595167
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20006,
+   "step": 5,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x70997970c51812dc3a010c7d01b50e0d17dc79c8; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 1,
+    "pay": "over",
+    "frac": 0.00007602465485595167
+   },
+   "t": "1796101698"
+  }
+ ]
+}

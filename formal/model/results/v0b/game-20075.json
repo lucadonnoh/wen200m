@@ -1,0 +1,140 @@
+{
+ "seed": 20075,
+ "mode": "free",
+ "base": "1796079056",
+ "deployAt": "1796079057",
+ "cfg": {
+  "start": "1796074617",
+  "basePrice": "435509076785785",
+  "doublingPeriod": "372579",
+  "priceFlatAt": "1796517106",
+  "genesis": "1793953882",
+  "slotSeconds": "5",
+  "minHorizon": "108499",
+  "deadline": "1796584894",
+  "threshold": "30543516",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30543516",
+  "startTime": "1796074617",
+  "deadline": "1796584894",
+  "minHorizon": "108499",
+  "doublingPeriod": "372579",
+  "basePrice": "435509076785785",
+  "capTime": "1796517106",
+  "genesisTime": "1793953882",
+  "slotSeconds": "5"
+ },
+ "steps": [
+  {
+   "t": "1796084861",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 4,
+    "id": "8976599839929855",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796084876",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "526203",
+     "18446744073709551615",
+     "480549",
+     "18446744073709551615",
+     "501761",
+     "462868"
+    ],
+    "pay": "under",
+    "frac": 0.43613103713544454
+   }
+  },
+  {
+   "t": "1796094387",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "453780",
+     "469072",
+     "449801"
+    ],
+    "pay": "over",
+    "frac": 0.12907925619913638
+   }
+  },
+  {
+   "t": "1796476395",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "526202",
+     "526202",
+     "0",
+     "526203",
+     "526080",
+     "526204"
+    ],
+    "pay": "exact",
+    "frac": 0.000523277585696429
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20075,
+   "step": 2,
+   "kind": "buyMany:wrong-error",
+   "detail": "chain Underpaid, model [SlotOutOfRange]",
+   "action": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "526203",
+     "18446744073709551615",
+     "480549",
+     "18446744073709551615",
+     "501761",
+     "462868"
+    ],
+    "pay": "under",
+    "frac": 0.43613103713544454
+   },
+   "t": "1796084876"
+  },
+  {
+   "seed": 20075,
+   "step": 4,
+   "kind": "view:salesOpen",
+   "detail": "salesOpen: chain true vs model false",
+   "action": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "526202",
+     "526202",
+     "0",
+     "526203",
+     "526080",
+     "526204"
+    ],
+    "pay": "exact",
+    "frac": 0.000523277585696429
+   },
+   "t": "1796476395"
+  }
+ ]
+}

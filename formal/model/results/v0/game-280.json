@@ -1,0 +1,132 @@
+{
+ "seed": 280,
+ "mode": "free",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "560790143386445",
+  "doublingPeriod": "356824",
+  "priceFlatAt": "1796134170",
+  "genesis": "1657006177",
+  "slotSeconds": "12",
+  "minHorizon": "217205",
+  "deadline": "1796464848",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076686",
+  "deadline": "1796464848",
+  "minHorizon": "217205",
+  "doublingPeriod": "356824",
+  "basePrice": "560790143386445",
+  "capTime": "1796134170",
+  "genesisTime": "1657006177",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796464847",
+   "a": {
+    "k": "finalize",
+    "from": 3
+   }
+  },
+  {
+   "t": "1796464859",
+   "a": {
+    "k": "buyMany",
+    "from": 3,
+    "slots": [
+     "11639552",
+     "11621556",
+     "11621141"
+    ],
+    "pay": "under",
+    "frac": 0.6720194340374545
+   }
+  },
+  {
+   "t": "1796489741",
+   "a": {
+    "k": "claim",
+    "from": 2,
+    "id": "8747481109703194",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796572848",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "11648657",
+     "11621555",
+     "11620734"
+    ],
+    "pay": "under",
+    "frac": 0.05978778888641298
+   }
+  },
+  {
+   "t": "1796572872",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "11620823"
+    ],
+    "pay": "over",
+    "frac": 0.1388689613592103
+   }
+  },
+  {
+   "t": "1796572884",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "11648660",
+    "pay": "under",
+    "frac": 0.1532658490043357
+   }
+  },
+  {
+   "t": "1796572908",
+   "a": {
+    "k": "approve",
+    "from": 3,
+    "spender": 2,
+    "id": "6347714327492592",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796574989",
+   "a": {
+    "k": "seed",
+    "from": 3,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 280,
+   "step": 8,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 3,
+    "value": "0"
+   },
+   "t": "1796574989"
+  }
+ ]
+}

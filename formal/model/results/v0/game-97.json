@@ -1,0 +1,80 @@
+{
+ "seed": 97,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1795890753",
+  "basePrice": "235778200795662",
+  "doublingPeriod": "9970",
+  "priceFlatAt": "1796020363",
+  "genesis": "1654372723",
+  "slotSeconds": "12",
+  "minHorizon": "334165",
+  "deadline": "1798064576",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1795890753",
+  "deadline": "1798064576",
+  "minHorizon": "334165",
+  "doublingPeriod": "9970",
+  "basePrice": "235778200795662",
+  "capTime": "1796020363",
+  "genesisTime": "1654372723",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796086999",
+   "a": {
+    "k": "prove",
+    "from": 1,
+    "block": "17",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30382312"
+   }
+  },
+  {
+   "t": "1796097391",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "<empty>"
+    ],
+    "pay": "over",
+    "frac": 0.039228173663675786
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 97,
+   "step": 3,
+   "kind": "buyMany:chain-rejects",
+   "detail": "model accepts, chain reverts EmptyBatch",
+   "action": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "<empty>"
+    ],
+    "pay": "over",
+    "frac": 0.039228173663675786
+   },
+   "t": "1796097391"
+  }
+ ]
+}

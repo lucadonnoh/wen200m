@@ -1,0 +1,6 @@
+{
+  "name": "wen200m-diff-model",
+  "private": true,
+  "type": "module",
+  "scripts": { "diff": "./run.sh" }
+}

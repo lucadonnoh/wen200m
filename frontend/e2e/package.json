@@ -1,0 +1,12 @@
+{
+  "name": "wen200m-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser end-to-end tests for the wen 200M? frontend: real UI, mock EIP-6963 wallet, anvil mainnet fork.",
+  "scripts": {
+    "test": "./run.sh"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

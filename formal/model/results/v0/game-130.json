@@ -1,0 +1,116 @@
+{
+ "seed": 130,
+ "mode": "free",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "20471652668040",
+  "doublingPeriod": "28599",
+  "priceFlatAt": "1796534270",
+  "genesis": "1791832661",
+  "slotSeconds": "5",
+  "minHorizon": "270177",
+  "deadline": "1797334479",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076686",
+  "deadline": "1797334479",
+  "minHorizon": "270177",
+  "doublingPeriod": "28599",
+  "basePrice": "20471652668040",
+  "capTime": "1796534270",
+  "genesisTime": "1791832661",
+  "slotSeconds": "5"
+ },
+ "steps": [
+  {
+   "t": "1796325214",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "952547",
+     "1062339",
+     "1047019"
+    ],
+    "pay": "under",
+    "frac": 0.30305046098476646
+   }
+  },
+  {
+   "t": "1796325224",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "1047731",
+    "pay": "over",
+    "frac": 0.0008145344521142542
+   }
+  },
+  {
+   "t": "1796343005",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 3,
+    "id": "1047731",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796343010",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 5,
+    "id": "1047731",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796343025",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "956110",
+    "pay": "over",
+    "frac": 0.00007183457475528121
+   }
+  },
+  {
+   "t": "1796351365",
+   "a": {
+    "k": "buyLater",
+    "from": 3,
+    "pay": "over",
+    "frac": 0.3929542665060833
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 130,
+   "step": 6,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x90f79bf6eb2c4f870365e785982e1f101e93b906; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 3,
+    "pay": "over",
+    "frac": 0.3929542665060833
+   },
+   "t": "1796351365"
+  }
+ ]
+}

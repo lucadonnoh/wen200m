@@ -1,0 +1,273 @@
+{
+ "seed": 10130,
+ "mode": "free",
+ "cfg": {
+  "start": "1796081696",
+  "basePrice": "670613795728928",
+  "doublingPeriod": "334544",
+  "priceFlatAt": "1796811062",
+  "genesis": "1777123907",
+  "slotSeconds": "2",
+  "minHorizon": "415910",
+  "deadline": "1796910202",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796081696",
+  "deadline": "1796910202",
+  "minHorizon": "415910",
+  "doublingPeriod": "334544",
+  "basePrice": "670613795728928",
+  "capTime": "1796811062",
+  "genesisTime": "1777123907",
+  "slotSeconds": "2"
+ },
+ "steps": [
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30000001"
+   }
+  },
+  {
+   "t": "1796077968",
+   "a": {
+    "k": "prove",
+    "from": 6,
+    "block": "17",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796086643",
+   "a": {
+    "k": "force",
+    "from": 3,
+    "value": "211615555054151",
+    "how": "selfdestruct"
+   }
+  },
+  {
+   "t": "1796091100",
+   "a": {
+    "k": "mine",
+    "n": 6,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796091112",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "9777059",
+    "pay": "over",
+    "frac": 0.00085412834312208
+   }
+  },
+  {
+   "t": "1796098705",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 6,
+    "id": "9777059",
+    "safe": false,
+    "value": "1"
+   }
+  },
+  {
+   "t": "1796099538",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "9757587",
+    "pay": "over",
+    "frac": 0.0007067774416171015
+   }
+  },
+  {
+   "t": "1796107797",
+   "a": {
+    "k": "mine",
+    "n": 4,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796110439",
+   "a": {
+    "k": "setOp",
+    "from": 1,
+    "op": 6,
+    "on": false
+   }
+  },
+  {
+   "t": "1796119730",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 5,
+    "id": "9757587",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796122168",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "9820275"
+    ],
+    "pay": "fresh",
+    "frac": 0.00004343684560060501
+   }
+  },
+  {
+   "t": "1796122170",
+   "a": {
+    "k": "seed",
+    "from": 3,
+    "value": "2298241015105831"
+   }
+  },
+  {
+   "t": "1796130059",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "9820276",
+    "pay": "over",
+    "frac": 0.09309770340735465
+   }
+  },
+  {
+   "t": "1796132622",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "9777059",
+    "pay": "over",
+    "frac": 0.000486573020298034
+   }
+  },
+  {
+   "t": "1796133114",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "9819254",
+    "pay": "under",
+    "frac": 0.049843181499116124
+   }
+  },
+  {
+   "t": "1796133116",
+   "a": {
+    "k": "prove",
+    "from": 1,
+    "block": "21",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796133120",
+   "a": {
+    "k": "finalize",
+    "from": 3
+   }
+  },
+  {
+   "t": "1796133126",
+   "a": {
+    "k": "prove",
+    "from": 6,
+    "block": "19",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796250361",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "4564703417359348"
+   }
+  },
+  {
+   "t": "1796250363",
+   "a": {
+    "k": "void",
+    "from": 4,
+    "ids": [
+     "<empty>"
+    ]
+   }
+  },
+  {
+   "t": "1796250367",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "2794561859864571"
+   }
+  },
+  {
+   "t": "1796266380",
+   "a": {
+    "k": "proveNow",
+    "from": 6,
+    "raise": false
+   }
+  },
+  {
+   "t": "1796266386",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 2,
+    "id": "9820276",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796811062",
+   "a": {
+    "k": "prove",
+    "from": 2,
+    "block": "18",
+    "tamper": "none"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10130,
+   "step": 24,
+   "kind": "prove:chain-rejects",
+   "detail": "model accepts, chain reverts BeforeStart",
+   "action": {
+    "k": "prove",
+    "from": 2,
+    "block": "18",
+    "tamper": "none"
+   },
+   "t": "1796811062"
+  }
+ ]
+}

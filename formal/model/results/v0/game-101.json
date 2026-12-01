@@ -1,0 +1,122 @@
+{
+ "seed": 101,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076696",
+  "basePrice": "643331714027863",
+  "doublingPeriod": "500013",
+  "priceFlatAt": "1796079059",
+  "genesis": "1759551264",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1797116119",
+  "threshold": "31985025",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31985025",
+  "startTime": "1796076696",
+  "deadline": "1797116119",
+  "minHorizon": "86400",
+  "doublingPeriod": "500013",
+  "basePrice": "643331714027863",
+  "capTime": "1796079059",
+  "genesisTime": "1759551264",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1797224124",
+   "a": {
+    "k": "finalize",
+    "from": 7
+   }
+  },
+  {
+   "t": "1797224160",
+   "a": {
+    "k": "claim",
+    "from": 3,
+    "id": "3101961268527750",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797224196",
+   "a": {
+    "k": "claim",
+    "from": 7,
+    "id": "3745815733441987",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797224208",
+   "a": {
+    "k": "refund",
+    "from": 4,
+    "to": 8
+   }
+  },
+  {
+   "t": "1797239916",
+   "a": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 6,
+    "id": "7364570933409488",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797239940",
+   "a": {
+    "k": "finalize",
+    "from": 6
+   }
+  },
+  {
+   "t": "1797239964",
+   "a": {
+    "k": "claim",
+    "from": 5,
+    "id": "4291795715675582",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797248484",
+   "a": {
+    "k": "claim",
+    "from": 5,
+    "id": "6613325765908710",
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 101,
+   "step": 5,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 6,
+    "id": "7364570933409488",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1797239916"
+  }
+ ]
+}

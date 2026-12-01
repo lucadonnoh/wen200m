@@ -1,0 +1,66 @@
+{
+ "seed": 20073,
+ "mode": "free",
+ "base": "1796079056",
+ "deployAt": "1796079057",
+ "cfg": {
+  "start": "1796031244",
+  "basePrice": "352235629657208",
+  "doublingPeriod": "465504",
+  "priceFlatAt": "1796415572",
+  "genesis": "1717885128",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1796448136",
+  "threshold": "31706242",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31706242",
+  "startTime": "1796031244",
+  "deadline": "1796448136",
+  "minHorizon": "86400",
+  "doublingPeriod": "465504",
+  "basePrice": "352235629657208",
+  "capTime": "1796415572",
+  "genesisTime": "1717885128",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796084200",
+   "a": {
+    "k": "plain",
+    "from": 3,
+    "value": "291997169931468"
+   }
+  },
+  {
+   "t": "1796090127",
+   "a": {
+    "k": "seed",
+    "from": 3,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20073,
+   "step": 2,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 3,
+    "value": "0"
+   },
+   "t": "1796090127"
+  }
+ ]
+}

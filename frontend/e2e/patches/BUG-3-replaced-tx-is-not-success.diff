@@ -1,0 +1,50 @@
+diff --color -ru --color=never a/frontend/src/main.ts b3/frontend/src/main.ts
+--- a/frontend/src/main.ts	2026-11-30 23:33:26
++++ b/frontend/src/main.ts	2026-11-30 23:34:27
+@@ -5,6 +5,7 @@
+   type EIP1193Provider,
+   type Hash,
+   type PublicClient,
++  type TransactionReceipt,
+   formatEther,
+   parseEther,
+   zeroHash,
+@@ -286,8 +287,7 @@
+     const hash = await send(S.account);
+     S.notes.set(key, "Submitted. Waiting for confirmation…");
+     render();
+-    const receipt = await client.waitForTransactionReceipt({ hash });
+-    if (receipt.status !== "success") throw new Error("The transaction reverted.");
++    await confirmed(hash);
+     S.notes.set(key, `${done} ${txLink(hash)}`);
+     await refresh();
+   } catch (e) {
+@@ -299,6 +299,18 @@
+   }
+ }
+ 
++/** Waits for a transaction to land. Fails if it reverted, or if the wallet put a different
++ *  transaction in its place: "Cancel" in a wallet sends 0 ETH to yourself with the same nonce, and
++ *  viem then resolves with that (successful) receipt. A speed-up ("repriced") is the same call. */
++async function confirmed(hash: Hash): Promise<TransactionReceipt> {
++  const swap = { reason: null as string | null };
++  const receipt = await client.waitForTransactionReceipt({ hash, onReplaced: (r) => (swap.reason = r.reason) });
++  if (swap.reason === "cancelled") throw new Error("The transaction was cancelled in your wallet.");
++  if (swap.reason === "replaced") throw new Error("Your wallet replaced the transaction with a different one.");
++  if (receipt.status !== "success") throw new Error("The transaction reverted.");
++  return receipt;
++}
++
+ function walletClient(account: Address) {
+   return createWalletClient({ account, chain, transport: custom(S.provider!) });
+ }
+@@ -1415,8 +1427,7 @@
+       render();
+       const hash = await steps[i].send(S.account!);
+       if (!hash) continue;
+-      const receipt = await client.waitForTransactionReceipt({ hash });
+-      if (receipt.status !== "success") throw new Error("The transaction reverted.");
++      await confirmed(hash);
+     }
+     S.notes.set("trade", done);
+     S.form = null;

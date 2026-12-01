@@ -1,0 +1,493 @@
+{
+ "seed": 14,
+ "mode": "free",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "767410116123840",
+  "doublingPeriod": "40298",
+  "priceFlatAt": "1796519964",
+  "genesis": "1755716685",
+  "slotSeconds": "12",
+  "minHorizon": "344902",
+  "deadline": "1796922664",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076686",
+  "deadline": "1796922664",
+  "minHorizon": "344902",
+  "doublingPeriod": "40298",
+  "basePrice": "767410116123840",
+  "capTime": "1796519964",
+  "genesisTime": "1755716685",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796922665",
+   "a": {
+    "k": "buyLater",
+    "from": 4,
+    "pay": "exact",
+    "frac": 0.0006298998106028885
+   }
+  },
+  {
+   "t": "1797030665",
+   "a": {
+    "k": "approve",
+    "from": 6,
+    "spender": 4,
+    "id": "196976596470970",
+    "value": "1"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30184423"
+   }
+  },
+  {
+   "t": "1797041537",
+   "a": {
+    "k": "prove",
+    "from": 6,
+    "block": "18",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1797256786",
+   "a": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 5,
+    "to": 4,
+    "id": "5093834736971354",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797274632",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "1181925828435517"
+   }
+  },
+  {
+   "t": "1797295076",
+   "a": {
+    "k": "mine",
+    "n": 1,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1797296548",
+   "a": {
+    "k": "buyLater",
+    "from": 1,
+    "pay": "over",
+    "frac": 0.0007854049364794046
+   }
+  },
+  {
+   "t": "1797296572",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "3427198",
+     "3426547",
+     "3427221",
+     "3427852"
+    ],
+    "pay": "over",
+    "frac": 0.365608684594579
+   }
+  },
+  {
+   "t": "1797296608",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "3493736",
+    "pay": "over",
+    "frac": 0.09311720215885341
+   }
+  },
+  {
+   "t": "1797309870",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "3427029",
+     "3494841",
+     "3494841",
+     "3427636",
+     "3494841"
+    ],
+    "pay": "over",
+    "frac": 0.40524347928988186
+   }
+  },
+  {
+   "t": "1797309906",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "3494844",
+    "pay": "over",
+    "frac": 0.17441597056279332
+   }
+  },
+  {
+   "t": "1797329701",
+   "a": {
+    "k": "prove",
+    "from": 1,
+    "block": "24",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1797329725",
+   "a": {
+    "k": "approve",
+    "from": 6,
+    "spender": 5,
+    "id": "7210006162102535",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797330528",
+   "a": {
+    "k": "approve",
+    "from": 3,
+    "spender": 1,
+    "id": "5349703860455282",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797330540",
+   "a": {
+    "k": "prove",
+    "from": 1,
+    "block": "23",
+    "tamper": "future"
+   }
+  },
+  {
+   "t": "1797330552",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 1,
+    "to": 6,
+    "id": "7965139293151175",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797330576",
+   "a": {
+    "k": "mine",
+    "n": 3,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1797353684",
+   "a": {
+    "k": "finalize",
+    "from": 2
+   }
+  },
+  {
+   "t": "1797353708",
+   "a": {
+    "k": "prove",
+    "from": 5,
+    "block": "31",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1797353720",
+   "a": {
+    "k": "claim",
+    "from": 7,
+    "id": "3855146253883559",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797353756",
+   "a": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 4,
+    "id": "6001161828980937",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797353768",
+   "a": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 3,
+    "id": "7653389041585412",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797353792",
+   "a": {
+    "k": "refund",
+    "from": 4,
+    "to": 6
+   }
+  },
+  {
+   "t": "1797353828",
+   "a": {
+    "k": "refund",
+    "from": 3,
+    "to": 0
+   }
+  },
+  {
+   "t": "1797545369",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 5,
+    "id": "14280649029996",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797570001",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 5,
+    "id": "6679481637096465",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797671196",
+   "a": {
+    "k": "refund",
+    "from": 4,
+    "to": 7
+   }
+  },
+  {
+   "t": "1797671232",
+   "a": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 4,
+    "to": 2,
+    "id": "8097180352115706",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797671268",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 6,
+    "id": "6323152807729413",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797671292",
+   "a": {
+    "k": "claim",
+    "from": 2,
+    "id": "1709912912541257",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797671304",
+   "a": {
+    "k": "claim",
+    "from": 2,
+    "id": "6898558365551820",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797679178",
+   "a": {
+    "k": "claim",
+    "from": 2,
+    "id": "3893932375888959",
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 14,
+   "step": 5,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 5,
+    "to": 4,
+    "id": "5093834736971354",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1797256786"
+  },
+  {
+   "seed": 14,
+   "step": 17,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 1,
+    "to": 6,
+    "id": "7965139293151175",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1797330552"
+  },
+  {
+   "seed": 14,
+   "step": 22,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 4,
+    "id": "6001161828980937",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1797353756"
+  },
+  {
+   "seed": 14,
+   "step": 23,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 3,
+    "id": "7653389041585412",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1797353768"
+  },
+  {
+   "seed": 14,
+   "step": 26,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 5,
+    "id": "14280649029996",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1797545369"
+  },
+  {
+   "seed": 14,
+   "step": 27,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 5,
+    "id": "6679481637096465",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1797570001"
+  },
+  {
+   "seed": 14,
+   "step": 29,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 4,
+    "to": 2,
+    "id": "8097180352115706",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1797671232"
+  },
+  {
+   "seed": 14,
+   "step": 30,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 6,
+    "id": "6323152807729413",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1797671268"
+  }
+ ]
+}

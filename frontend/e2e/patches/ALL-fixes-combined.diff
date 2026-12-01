@@ -1,0 +1,201 @@
+diff --color -ru --color=never a/frontend/src/main.ts all/frontend/src/main.ts
+--- a/frontend/src/main.ts	2026-11-30 23:33:26
++++ b/frontend/src/main.ts	2026-11-30 23:55:53
+@@ -5,7 +5,9 @@
+   type EIP1193Provider,
+   type Hash,
+   type PublicClient,
++  type TransactionReceipt,
+   formatEther,
++  parseEventLogs,
+   parseEther,
+   zeroHash,
+   createPublicClient,
+@@ -119,12 +121,26 @@
+ 
+ // ------------------------------------------------------------------ data: the pool
+ 
+-let refreshing = false;
+ let indexReady = false; // the tuner waits for the guesses, so it opens in the right place
++let refreshing: Promise<void> | null = null;
++let refreshAfter: Promise<void> | null = null;
+ 
+-async function refresh() {
+-  if (!POOL || !index || refreshing) return;
+-  refreshing = true;
++/** Reads the pool. A call made while a read runs (which may have started before the caller's
++ *  transaction landed) gets one more read after it, and resolves when that one is done. */
++function refresh(): Promise<void> {
++  if (!refreshing) {
++    refreshing = readPool().finally(() => (refreshing = null));
++    return refreshing;
++  }
++  refreshAfter ??= refreshing.then(() => {
++    refreshAfter = null;
++    return refresh();
++  });
++  return refreshAfter;
++}
++
++async function readPool() {
++  if (!POOL || !index) return;
+   try {
+     S.statics ??= await readStatics(client, POOL);
+     const st = S.statics;
+@@ -174,7 +190,6 @@
+   } catch (e) {
+     S.loadError = explain(e);
+   } finally {
+-    refreshing = false;
+     render();
+   }
+ }
+@@ -276,8 +291,9 @@
+ 
+ // ------------------------------------------------------------------ actions
+ 
+-async function run(key: string, done: string, send: (account: Address) => Promise<Hash>) {
+-  if (S.pending.has(key) || !S.account) return;
++/** `done` may be worked out from the receipt (what actually happened), and is shown as soon as it lands. */
++async function run(key: string, done: string | ((receipt: TransactionReceipt) => string), send: (account: Address) => Promise<Hash>): Promise<TransactionReceipt | null> {
++  if (S.pending.has(key) || !S.account) return null;
+   S.pending.add(key);
+   S.errors.delete(key);
+   S.notes.delete(key);
+@@ -286,19 +302,32 @@
+     const hash = await send(S.account);
+     S.notes.set(key, "Submitted. Waiting for confirmation…");
+     render();
+-    const receipt = await client.waitForTransactionReceipt({ hash });
+-    if (receipt.status !== "success") throw new Error("The transaction reverted.");
+-    S.notes.set(key, `${done} ${txLink(hash)}`);
++    const receipt = await confirmed(hash);
++    S.notes.set(key, `${typeof done === "function" ? done(receipt) : done} ${txLink(hash)}`);
+     await refresh();
++    return receipt;
+   } catch (e) {
+     S.errors.set(key, explain(e));
+     S.notes.delete(key);
++    return null;
+   } finally {
+     S.pending.delete(key); // always release, even if the wallet request was rejected
+     render();
+   }
+ }
+ 
++/** Waits for a transaction to land. Fails if it reverted, or if the wallet put a different
++ *  transaction in its place: "Cancel" in a wallet sends 0 ETH to yourself with the same nonce, and
++ *  viem then resolves with that (successful) receipt. A speed-up ("repriced") is the same call. */
++async function confirmed(hash: Hash): Promise<TransactionReceipt> {
++  const swap = { reason: null as string | null };
++  const receipt = await client.waitForTransactionReceipt({ hash, onReplaced: (r) => (swap.reason = r.reason) });
++  if (swap.reason === "cancelled") throw new Error("The transaction was cancelled in your wallet.");
++  if (swap.reason === "replaced") throw new Error("Your wallet replaced the transaction with a different one.");
++  if (receipt.status !== "success") throw new Error("The transaction reverted.");
++  return receipt;
++}
++
+ function walletClient(account: Address) {
+   return createWalletClient({ account, chain, transport: custom(S.provider!) });
+ }
+@@ -375,6 +404,9 @@
+ 
+ async function buy() {
+   if (S.cart.length) return buyCart();
++  // The button carries no slot (see renderPick): it buys whatever is under the needle. While the dial
++  // still glides to a typed day or slot (or coasts after a flick), that is a slot it's passing over.
++  if (tuner.moving) return void fail("buy", "Wait for the dial to stop, then press Buy.");
+   const st = S.statics!;
+   const picked = pickedGuess();
+   const slot = pickedSlot();
+@@ -401,19 +433,21 @@
+   if (!slots.length) return;
+   const n = slots.length;
+   S.notes.delete("cart");
+-  await run("buy", `${plural(n, "slot is", "slots are")} yours. ${shareLink(slotTime(slots[0]))}.`, async (account) => {
++  // buyMany skips slots someone else bought first (and refunds them): say how many you got, from the
++  // receipt itself (the ticket index may not have caught up yet, and the wallet may have switched
++  // accounts meanwhile).
++  const note = (receipt: TransactionReceipt) => {
++    const got = parseEventLogs({ abi: poolAbi, eventName: "Bought", logs: receipt.logs }).filter((l) => l.address.toLowerCase() === POOL!.toLowerCase()).length;
++    const share = shareLink(slotTime(slots[0]));
++    return got < n ? `${got} of ${n} slots are yours. ${n - got === 1 ? "One was" : `${n - got} were`} taken first, and refunded. ${share}.` : `${plural(n, "slot is", "slots are")} yours. ${share}.`;
++  };
++  const receipt = await run("buy", note, async (account) => {
+     const live = await readLive(client, POOL!);
+     const value = (live.price * BigInt(n) * 101n) / 100n; // 1% headroom
+     const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "buyMany", args: [slots.map(BigInt)], value });
+     return walletClient(account).writeContract(request);
+   });
+-  if (!S.errors.has("buy")) {
+-    // buyMany skips slots someone else bought first (and refunds them): say how many you got.
+-    const me = S.account?.toLowerCase();
+-    const got = slots.filter((s) => slotOwner(s)?.toLowerCase() === me).length;
+-    if (got < n) S.notes.set("buy", `${got} of ${n} slots are yours. ${n - got === 1 ? "One was" : `${n - got} were`} taken first, and refunded. ${shareLink(slotTime(slots[0]))}.`);
+-    setCart([]);
+-  }
++  if (receipt) setCart([]);
+ }
+ 
+ /** Tickets bought at or after the proven 200M block (the pool skips them when it finalizes), and
+@@ -531,6 +565,7 @@
+     accounts: (a) => {
+       if (!a[0]) return disconnect();
+       S.account = a[0];
++      S.form = null; // a sell or offer form was for the previous account
+       refresh();
+     },
+     chain: (id) => {
+@@ -1405,6 +1440,9 @@
+  *  isn't needed returns null and is skipped. */
+ async function runSteps(key: string, done: string, steps: { note: string; send: (account: Address) => Promise<Hash | null> }[]) {
+   if (S.pending.has(key) || !S.account) return;
++  // Every step is for the account that started the flow. If the wallet switches accounts midway
++  // (wrap from one, approve and post from another), stop instead of carrying on as someone else.
++  const account = S.account;
+   S.pending.add(key);
+   S.errors.delete("trade");
+   S.notes.delete("trade");
+@@ -1413,10 +1451,10 @@
+     for (let i = 0; i < steps.length; i++) {
+       S.notes.set("trade", steps.length > 1 ? `${steps[i].note} (step ${i + 1} of ${steps.length})…` : `${steps[i].note}…`);
+       render();
+-      const hash = await steps[i].send(S.account!);
++      if (S.account?.toLowerCase() !== account.toLowerCase()) throw new Error("Your wallet switched accounts. Nothing more was sent; start again.");
++      const hash = await steps[i].send(account);
+       if (!hash) continue;
+-      const receipt = await client.waitForTransactionReceipt({ hash });
+-      if (receipt.status !== "success") throw new Error("The transaction reverted.");
++      await confirmed(hash);
+     }
+     S.notes.set("trade", done);
+     S.form = null;
+Only in all/frontend/src: main.ts.orig
+diff --color -ru --color=never a/frontend/src/seaport.ts all/frontend/src/seaport.ts
+--- a/frontend/src/seaport.ts	2026-11-30 23:33:26
++++ b/frontend/src/seaport.ts	2026-11-30 23:35:08
+@@ -167,7 +167,9 @@
+    * finalization).
+    */
+   async check(now: bigint, owner: (id: bigint) => Address | null, tradable: () => boolean) {
+-    const orders = tradable() ? [...this.seen.values()].filter((o) => o.params.endTime > now) : [];
++    // Only orders that can be filled now: started (a far-future start would show a fake price that
++    // fails with InvalidTime on Buy / Accept) and not yet expired.
++    const orders = tradable() ? [...this.seen.values()].filter((o) => o.params.startTime <= now && o.params.endTime > now) : [];
+     if (!orders.length) return void (this.live = []);
+     const makers = [...new Set(orders.map((o) => o.maker))];
+     const status = await this.client.multicall({
+diff --color -ru --color=never a/frontend/src/tuner.ts all/frontend/src/tuner.ts
+--- a/frontend/src/tuner.ts	2026-11-30 23:33:26
++++ b/frontend/src/tuner.ts	2026-11-30 23:35:08
+@@ -686,5 +686,10 @@
+     get ready() {
+       return ready;
+     },
++    /** Whether the needle is still on its way somewhere (dragged, coasting or gliding). While it
++     *  moves, the slot under it changes every frame. */
++    get moving() {
++      return mode !== "idle";
++    },
+   };
+ }

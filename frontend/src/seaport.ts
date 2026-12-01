@@ -25,6 +25,7 @@ export const seaportAbi = parseAbi([
   "function validate(Order[] orders) returns (bool)",
   "function fulfillOrder(Order order, bytes32 fulfillerConduitKey) payable returns (bool)",
   "function cancel(OrderComponents[] orders) returns (bool)",
+  "function incrementCounter() returns (uint256 newCounter)",
   "function getCounter(address offerer) view returns (uint256)",
   "function getOrderHash(OrderComponents order) view returns (bytes32)",
   "function getOrderStatus(bytes32 orderHash) view returns (bool isValidated, bool isCancelled, uint256 totalFilled, uint256 totalSize)",
@@ -120,16 +121,24 @@ export function asComponents(params: OrderParams, counter: bigint) {
   return { ...rest, counter };
 }
 
-/** Reads a listing or offer on `pool` out of Seaport's OrderParameters; null for anything else. */
+/** Reads a listing or offer on `pool` out of Seaport's OrderParameters; null for anything else,
+ *  including orders that look like ours but could never fill (anyone can post any order, and a
+ *  junk one must not pass as the best price). Only the shapes this page itself posts pass: a
+ *  slot ticket (id below 2^64) for a non-zero amount of ETH or WETH, no conduit, no zone, one
+ *  consideration item that the order's hash covers. */
 function classify(hash: Hash, p: OrderParams, pool: Address): MarketOrder | null {
   if (p.offer.length !== 1 || p.consideration.length !== 1 || p.orderType !== 0 || p.zone !== zeroAddress) return null;
+  if (p.conduitKey !== zeroHash || p.totalOriginalConsiderationItems !== 1n) return null;
   const [o] = p.offer;
   const [c] = p.consideration;
   const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase();
-  if (o.itemType === ERC721 && same(o.token, pool) && c.itemType === NATIVE && same(c.recipient, p.offerer) && c.startAmount === c.endAmount) {
+  const ticket = (x: OfferItem) => x.itemType === ERC721 && same(x.token, pool) && x.startAmount === 1n && x.endAmount === 1n && x.identifierOrCriteria < 1n << 64n;
+  const fixed = (x: OfferItem) => x.identifierOrCriteria === 0n && x.startAmount === x.endAmount && x.startAmount > 0n;
+  if (!same(c.recipient, p.offerer)) return null;
+  if (ticket(o) && c.itemType === NATIVE && c.token === zeroAddress && fixed(c)) {
     return { kind: "listing", hash, params: p, maker: p.offerer, tokenId: o.identifierOrCriteria, price: c.startAmount };
   }
-  if (o.itemType === ERC20 && same(o.token, WETH) && c.itemType === ERC721 && same(c.token, pool) && same(c.recipient, p.offerer) && o.startAmount === o.endAmount) {
+  if (o.itemType === ERC20 && same(o.token, WETH) && fixed(o) && ticket(c)) {
     return { kind: "offer", hash, params: p, maker: p.offerer, tokenId: c.identifierOrCriteria, price: o.startAmount };
   }
   return null;
@@ -138,16 +147,53 @@ function classify(hash: Hash, p: OrderParams, pool: Address): MarketOrder | null
 const LOG_CHUNK = 9_000n;
 
 /** Finds every order posted for our tickets in Seaport's logs, and keeps the ones that can still be filled. */
+/** Whether one order would go through right now: started and not expired, not cancelled or filled,
+ *  posted under the maker's current counter, and (for an offer) the bidder still has the WETH and
+ *  the allowance. The ticket side (owner, approval) is checked by the caller. */
+export async function stillFillable(client: PublicClient, o: MarketOrder, now: bigint): Promise<boolean> {
+  if (o.params.startTime > now || o.params.endTime <= now) return false;
+  const [status, counter, balance, allowance] = await client.multicall({
+    multicallAddress: MULTICALL3,
+    allowFailure: false,
+    contracts: [
+      { address: SEAPORT, abi: seaportAbi, functionName: "getOrderStatus", args: [o.hash] },
+      { address: SEAPORT, abi: seaportAbi, functionName: "getCounter", args: [o.maker] },
+      { address: WETH, abi: wethAbi, functionName: "balanceOf", args: [o.maker] },
+      { address: WETH, abi: wethAbi, functionName: "allowance", args: [o.maker, SEAPORT] },
+    ],
+  });
+  const [validated, cancelled, filled] = status as readonly [boolean, boolean, bigint, bigint];
+  if (!validated || cancelled || filled > 0n) return false;
+  const hash = await client.readContract({ address: SEAPORT, abi: seaportAbi, functionName: "getOrderHash", args: [asComponents(o.params, counter as bigint)] });
+  if (hash !== o.hash) return false;
+  return o.kind === "listing" || ((balance as bigint) >= o.price && (allowance as bigint) >= o.price);
+}
+
+/** Why one of your open orders can't fill right now. It's still valid on Seaport, so it comes
+ *  back to life if that changes (you get the ticket back, re-approve Seaport, add WETH). */
+export type Dormant = "not yet started" | "trading paused" | "not your ticket now" | "Seaport not approved" | "not enough WETH" | "your own ticket" | "no such ticket" | null;
+
+export type MyOrder = MarketOrder & { dormant: Dormant };
+
+const TAIL = 8n; // blocks re-read on every sync: a lagging RPC node may have returned nothing for them
+
 export class MarketIndex {
   private seen = new Map<Hash, MarketOrder>();
   private next: bigint;
+  private synced = -1n;
+  /** Orders anyone can fill right now, for the market. */
   live: MarketOrder[] = [];
+  /** Every open order of the connected account, fillable now or not, so it can be cancelled. */
+  mine: MyOrder[] = [];
 
-  constructor(private client: PublicClient, private pool: Address, fromBlock: bigint) {
+  constructor(private client: PublicClient, private pool: Address, private fromBlock: bigint) {
     this.next = fromBlock;
   }
 
   async sync(toBlock: bigint) {
+    if (toBlock === this.synced) return;
+    // Read the last few blocks again (orders are keyed by hash, so seeing one twice is harmless).
+    if (this.next > this.fromBlock + TAIL) this.next -= TAIL;
     while (this.next <= toBlock) {
       const end = this.next + LOG_CHUNK - 1n < toBlock ? this.next + LOG_CHUNK - 1n : toBlock;
       const logs = await this.client.getContractEvents({ address: SEAPORT, abi: seaportAbi, eventName: "OrderValidated", fromBlock: this.next, toBlock: end });
@@ -157,18 +203,27 @@ export class MarketIndex {
       }
       this.next = end + 1n;
     }
+    this.synced = toBlock;
   }
 
   /**
-   * Keeps the orders that would go through right now: not filled, cancelled or expired, the maker's
-   * counter unchanged, a listing's seller still owns the ticket and has approved Seaport, and an
-   * offer's bidder still has the WETH and the allowance. `tradable` says whether the pool lets
-   * tickets change hands through a marketplace at all (frozen from the proof, and never after
-   * finalization).
+   * Sorts the orders posted for our tickets.
+   * - `canMove`: whether the pool lets a marketplace move tickets at all (free before the first
+   *   proof and the deadline, never after). While it does, any open order can still fill.
+   * - `show`: whether this page offers trading (it pauses once a 200M block is on chain, before
+   *   anyone proves it).
+   * `live` keeps the orders that would go through right now: not filled, cancelled or expired, the
+   * maker's counter unchanged, a listing's seller still owns the ticket and has approved Seaport,
+   * and an offer's bidder still has the WETH and the allowance. `mine` keeps every open order of
+   * `me`, fillable now or not, with the reason it can't fill if so.
    */
-  async check(now: bigint, owner: (id: bigint) => Address | null, tradable: () => boolean) {
-    const orders = tradable() ? [...this.seen.values()].filter((o) => o.params.endTime > now) : [];
-    if (!orders.length) return void (this.live = []);
+  async check(now: bigint, owner: (id: bigint) => Address | null, open: { canMove: boolean; show: boolean }, me: Address | null) {
+    const orders = open.canMove ? [...this.seen.values()].filter((o) => o.params.endTime > now) : [];
+    if (!orders.length) {
+      this.live = [];
+      this.mine = [];
+      return;
+    }
     const makers = [...new Set(orders.map((o) => o.maker))];
     const status = await this.client.multicall({
       multicallAddress: MULTICALL3,
@@ -198,13 +253,32 @@ export class MarketIndex {
       ),
     });
 
-    this.live = orders.filter((o, i) => {
-      const s = at(i) as readonly [boolean, boolean, bigint, bigint] | undefined;
-      if (!s || !s[0] || s[1] || s[2] > 0n) return false; // not posted, cancelled, or filled
-      if (hashes[i].status !== "success" || hashes[i].result !== o.hash) return false;
+    const why = (o: MarketOrder): Dormant => {
       const holder = owner(o.tokenId)?.toLowerCase();
-      if (o.kind === "listing") return holder === o.maker.toLowerCase() && approved.get(o.maker) === true;
-      return holder !== o.maker.toLowerCase() && balance.get(o.maker)! >= o.price && allowance.get(o.maker)! >= o.price;
+      const maker = o.maker.toLowerCase();
+      if (!holder) return "no such ticket";
+      if (o.params.startTime > now) return "not yet started";
+      if (o.kind === "listing") {
+        if (holder !== maker) return "not your ticket now";
+        if (approved.get(o.maker) !== true) return "Seaport not approved";
+      } else {
+        if (holder === maker) return "your own ticket";
+        if (balance.get(o.maker)! < o.price || allowance.get(o.maker)! < o.price) return "not enough WETH";
+      }
+      return open.show ? null : "trading paused";
+    };
+    const me_ = me?.toLowerCase();
+    const live: MarketOrder[] = [];
+    const mine: MyOrder[] = [];
+    orders.forEach((o, i) => {
+      const s = at(i) as readonly [boolean, boolean, bigint, bigint] | undefined;
+      if (!s || !s[0] || s[1] || s[2] > 0n) return; // not posted, cancelled, or filled
+      if (hashes[i].status !== "success" || hashes[i].result !== o.hash) return;
+      const dormant = why(o);
+      if (dormant === null) live.push(o);
+      if (o.maker.toLowerCase() === me_) mine.push({ ...o, dormant });
     });
+    this.live = live;
+    this.mine = mine;
   }
 }

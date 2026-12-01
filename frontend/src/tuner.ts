@@ -686,5 +686,10 @@ export function createTuner(els: Els, model: () => Model | null, onTune: (t: num
     get ready() {
       return ready;
     },
+    /** Whether the needle is still on its way somewhere (dragged, coasting, gliding, or a jump not
+     *  yet drawn). While it moves, the slot under it changes every frame. */
+    get moving() {
+      return mode !== "idle" || c !== lastC; // a jump lands on the next frame
+    },
   };
 }

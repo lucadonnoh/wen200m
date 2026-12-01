@@ -1,0 +1,6 @@
+prove_claim_atMostOnce                     nodes=  25 pending=[35, 36, 37] failing=[] stuck=[] vacuous=[] -> running
+prove_claim_preservesSolvency              nodes=  14 pending=[25, 26] failing=[] stuck=[] vacuous=[] -> running
+prove_claim_revertsWithoutWinners          nodes=  49 pending=[51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61] failing=[] stuck=[] vacuous=[] -> running
+prove_refund_revertsWithWinners            nodes=  69 pending=[72, 73, 74, 75, 76, 77, 78, 79, 80, 81] failing=[] stuck=[] vacuous=[] -> running
+prove_refund_zeroRecipientReverts          nodes=  38 pending=[] failing=[] stuck=[] vacuous=[] -> DONE-PASS
+setUp                                      nodes=  14 pending=[] failing=[] stuck=[] vacuous=[] -> DONE-PASS

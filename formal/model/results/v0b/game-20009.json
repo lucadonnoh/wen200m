@@ -1,0 +1,122 @@
+{
+ "seed": 20009,
+ "mode": "mainnet",
+ "base": "1796079056",
+ "deployAt": "1796079058",
+ "cfg": {
+  "start": "1796079058",
+  "basePrice": "205554166182422",
+  "doublingPeriod": "63578",
+  "priceFlatAt": "1796173351",
+  "genesis": "1767211354",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1796415707",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796079058",
+  "deadline": "1796415707",
+  "minHorizon": "86400",
+  "doublingPeriod": "63578",
+  "basePrice": "205554166182422",
+  "capTime": "1796173351",
+  "genesisTime": "1767211354",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796084686",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "2413319",
+    "pay": "over",
+    "frac": 0.0004970958685260266
+   }
+  },
+  {
+   "t": "1796087518",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "8003066692319059"
+   }
+  },
+  {
+   "t": "1796173354",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "2426962",
+    "pay": "exactMinus1",
+    "frac": 0.21005625556392968
+   }
+  },
+  {
+   "t": "1796177050",
+   "a": {
+    "k": "transfer",
+    "from": 7,
+    "owner": 5,
+    "to": 8,
+    "id": "2413319",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30000001"
+   }
+  },
+  {
+   "t": "1796177074",
+   "a": {
+    "k": "prove",
+    "from": 2,
+    "block": "18",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796177086",
+   "a": {
+    "k": "buyMany",
+    "from": 1,
+    "slots": [
+     "<empty>"
+    ],
+    "pay": "over",
+    "frac": 0.06834472493904084
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20009,
+   "step": 7,
+   "kind": "buyMany:chain-rejects",
+   "detail": "model accepts, chain reverts EmptyBatch",
+   "action": {
+    "k": "buyMany",
+    "from": 1,
+    "slots": [
+     "<empty>"
+    ],
+    "pay": "over",
+    "frac": 0.06834472493904084
+   },
+   "t": "1796177086"
+  }
+ ]
+}

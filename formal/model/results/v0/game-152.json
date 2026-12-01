@@ -1,0 +1,94 @@
+{
+ "seed": 152,
+ "mode": "free",
+ "cfg": {
+  "start": "1795806952",
+  "basePrice": "504282757061257",
+  "doublingPeriod": "35383",
+  "priceFlatAt": "1796196165",
+  "genesis": "1767051524",
+  "slotSeconds": "5",
+  "minHorizon": "563013",
+  "deadline": "1797223501",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1795806952",
+  "deadline": "1797223501",
+  "minHorizon": "563013",
+  "doublingPeriod": "35383",
+  "basePrice": "504282757061257",
+  "capTime": "1796196165",
+  "genesisTime": "1767051524",
+  "slotSeconds": "5"
+ },
+ "steps": [
+  {
+   "t": "1796078822",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "5982275",
+    "pay": "over",
+    "frac": 0.0008742475917786361
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30164081"
+   }
+  },
+  {
+   "t": "1796078837",
+   "a": {
+    "k": "claim",
+    "from": 6,
+    "id": "5982275",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796272704",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "5956838",
+    "pay": "over",
+    "frac": 0.0003749560311660171
+   }
+  },
+  {
+   "t": "1796389493",
+   "a": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "exact",
+    "frac": 0.0005550282209403813
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 152,
+   "step": 5,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x9965507d1a55bcc2695c58ba16fb37d819b0a4dc; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "exact",
+    "frac": 0.0005550282209403813
+   },
+   "t": "1796389493"
+  }
+ ]
+}

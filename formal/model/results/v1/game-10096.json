@@ -1,0 +1,63 @@
+{
+ "seed": 10096,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796078616",
+  "basePrice": "521101094575224",
+  "doublingPeriod": "135365",
+  "priceFlatAt": "1796543129",
+  "genesis": "1660603308",
+  "slotSeconds": "12",
+  "minHorizon": "596711",
+  "deadline": "1797462025",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796078616",
+  "deadline": "1797462025",
+  "minHorizon": "596711",
+  "doublingPeriod": "135365",
+  "basePrice": "521101094575224",
+  "capTime": "1796543129",
+  "genesisTime": "1660603308",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30000001"
+   }
+  },
+  {
+   "t": "1796078004",
+   "a": {
+    "k": "proveNow",
+    "from": 4,
+    "raise": false
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10096,
+   "step": 2,
+   "kind": "proveNow:chain-rejects",
+   "detail": "model accepts, chain reverts BeforeStart",
+   "action": {
+    "k": "proveNow",
+    "from": 4,
+    "raise": false
+   },
+   "t": "1796078004"
+  }
+ ]
+}

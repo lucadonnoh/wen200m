@@ -1,0 +1,103 @@
+{
+ "seed": 13,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076690",
+  "basePrice": "191355089470315",
+  "doublingPeriod": "125733",
+  "priceFlatAt": "1797711219",
+  "genesis": "1728985674",
+  "slotSeconds": "12",
+  "minHorizon": "527447",
+  "deadline": "1798086590",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076690",
+  "deadline": "1798086590",
+  "minHorizon": "527447",
+  "doublingPeriod": "125733",
+  "basePrice": "191355089470315",
+  "capTime": "1797711219",
+  "genesisTime": "1728985674",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796076702",
+   "a": {
+    "k": "approve",
+    "from": 3,
+    "spender": 3,
+    "id": "1226761313745111",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796088270",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "5741704",
+    "pay": "over",
+    "frac": 0.14692918408366293
+   }
+  },
+  {
+   "t": "1796088306",
+   "a": {
+    "k": "prove",
+    "from": 3,
+    "block": "18",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796088342",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "5758410",
+     "5741704",
+     "5758410",
+     "5701632",
+     "5657391"
+    ],
+    "pay": "over",
+    "frac": 0.0003217551108207554
+   }
+  },
+  {
+   "t": "1796088366",
+   "a": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.00039794709097966554
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 13,
+   "step": 5,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.00039794709097966554
+   },
+   "t": "1796088366"
+  }
+ ]
+}

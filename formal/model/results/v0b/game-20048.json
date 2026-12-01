@@ -1,0 +1,60 @@
+{
+ "seed": 20048,
+ "mode": "mainnet",
+ "base": "1796079056",
+ "deployAt": "1796079063",
+ "cfg": {
+  "start": "1796079063",
+  "basePrice": "769265838225803",
+  "doublingPeriod": "25452",
+  "priceFlatAt": "1796359035",
+  "genesis": "1665851307",
+  "slotSeconds": "12",
+  "minHorizon": "503521",
+  "deadline": "1797995540",
+  "threshold": "30927460",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30927460",
+  "startTime": "1796079063",
+  "deadline": "1797995540",
+  "minHorizon": "503521",
+  "doublingPeriod": "25452",
+  "basePrice": "769265838225803",
+  "capTime": "1796359035",
+  "genesisTime": "1665851307",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796079087",
+   "a": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.00033469381423108284
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20048,
+   "step": 1,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.00033469381423108284
+   },
+   "t": "1796079087"
+  }
+ ]
+}

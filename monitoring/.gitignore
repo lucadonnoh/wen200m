@@ -1,0 +1,3 @@
+# monitor.mjs state (event totals, alert history)
+state-*.json
+state-*.json.tmp

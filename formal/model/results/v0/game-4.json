@@ -1,0 +1,58 @@
+{
+ "seed": 4,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076693",
+  "basePrice": "901777399862322",
+  "doublingPeriod": "39753",
+  "priceFlatAt": "1796395495",
+  "genesis": "1759523733",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1797381392",
+  "threshold": "30959064",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30959064",
+  "startTime": "1796076693",
+  "deadline": "1797381392",
+  "minHorizon": "86400",
+  "doublingPeriod": "39753",
+  "basePrice": "901777399862322",
+  "capTime": "1796395495",
+  "genesisTime": "1759523733",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796395497",
+   "a": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.00032897422725707297
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 4,
+   "step": 1,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.00032897422725707297
+   },
+   "t": "1796395497"
+  }
+ ]
+}

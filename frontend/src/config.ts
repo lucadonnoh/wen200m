@@ -1,9 +1,9 @@
-import type { Address } from "viem";
+import { type Address, isAddress } from "viem";
 
 const env = import.meta.env;
 
 /** The deployed MomentPool. Without it the page explains how to configure one. */
-export const POOL = (env.VITE_POOL_ADDRESS || undefined) as Address | undefined;
+export const POOL = (isAddress(env.VITE_POOL_ADDRESS ?? "") ? env.VITE_POOL_ADDRESS : undefined) as Address | undefined;
 export const CHAIN_ID = Number(env.VITE_CHAIN_ID || 1);
 /** Use a dedicated RPC in production. The public default is rate limited.
  *  A path like "/rpc" resolves against the page, for the dev proxy in vite.config.ts. */

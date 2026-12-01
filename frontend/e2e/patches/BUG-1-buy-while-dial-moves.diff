@@ -1,0 +1,27 @@
+diff --color -ru a/frontend/src/main.ts b1/frontend/src/main.ts
+--- a/frontend/src/main.ts	2026-11-30 23:33:26
++++ b/frontend/src/main.ts	2026-11-30 23:33:37
+@@ -375,6 +375,9 @@
+ 
+ async function buy() {
+   if (S.cart.length) return buyCart();
++  // The button carries no slot (see renderPick): it buys whatever is under the needle. While the dial
++  // still glides to a typed day or slot (or coasts after a flick), that is a slot it's passing over.
++  if (tuner.moving) return void fail("buy", "Wait for the dial to stop, then press Buy.");
+   const st = S.statics!;
+   const picked = pickedGuess();
+   const slot = pickedSlot();
+diff --color -ru a/frontend/src/tuner.ts b1/frontend/src/tuner.ts
+--- a/frontend/src/tuner.ts	2026-11-30 23:33:26
++++ b/frontend/src/tuner.ts	2026-11-30 23:33:37
+@@ -686,5 +686,10 @@
+     get ready() {
+       return ready;
+     },
++    /** Whether the needle is still on its way somewhere (dragged, coasting or gliding). While it
++     *  moves, the slot under it changes every frame. */
++    get moving() {
++      return mode !== "idle";
++    },
+   };
+ }

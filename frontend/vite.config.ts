@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { type Plugin, defineConfig, loadEnv } from "vite";
 
 // Dev only: `VITE_RPC_URL=/rpc` sends chain requests through this server to a local node, so the
 // page also works from other devices on the LAN (their "localhost" isn't this machine).
@@ -9,20 +9,63 @@ import { defineConfig } from "vite";
 const mainnetTarget = process.env.MAINNET_RPC_TARGET;
 const mainnetToken = process.env.MAINNET_RPC_TOKEN;
 
-export default defineConfig({
-  server: {
-    proxy: {
-      "/rpc": { target: process.env.LOCAL_RPC ?? "http://127.0.0.1:8545", changeOrigin: true, rewrite: () => "/" },
-      ...(mainnetTarget
-        ? {
-            "/mainnet": {
-              target: mainnetTarget,
-              changeOrigin: true,
-              rewrite: () => "/",
-              headers: mainnetToken ? { Authorization: `Bearer ${mainnetToken}` } : {},
-            },
-          }
-        : {}),
+/** A Content-Security-Policy for the built page (not the dev server, whose HMR and local RPCs it
+ *  would block). Scripts only from this site and the pinned WalletConnect build (which also has
+ *  SRI); no plugins, no <base> tricks, no forms. Static hosts and IPFS can't send headers, so it
+ *  goes in a <meta>; frame-ancestors (clickjacking) only works as a header: set it at the host. */
+function csp(): Plugin {
+  const test = !!process.env.ALLOW_TEST_BUILD; // a local build may talk to anvil over http
+  const policy = [
+    "default-src 'self'",
+    "script-src 'self' https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https:",
+    "font-src 'self' data:",
+    `connect-src 'self' https: wss:${test ? " http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*" : ""}`,
+    "frame-src https://verify.walletconnect.com https://verify.walletconnect.org",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+  ].join("; ");
+  return {
+    name: "csp",
+    apply: "build",
+    transformIndexHtml: (html) => html.replace("<head>", `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`),
+  };
+}
+
+export default defineConfig(({ command, mode }) => {
+  // A production build must be the mainnet page. Vite also reads .env.local (a local anvil setup,
+  // say) when building, so check what it would bake in. ALLOW_TEST_BUILD=1 builds anything.
+  if (command === "build" && !process.env.ALLOW_TEST_BUILD) {
+    const env = loadEnv(mode, process.cwd(), "VITE_");
+    const problems = [
+      env.VITE_CHAIN_ID && env.VITE_CHAIN_ID !== "1" && `VITE_CHAIN_ID is ${env.VITE_CHAIN_ID}, not 1`,
+      !env.VITE_POOL_ADDRESS && "VITE_POOL_ADDRESS is missing",
+      !env.VITE_DEPLOY_BLOCK && "VITE_DEPLOY_BLOCK is missing",
+      env.VITE_RPC_URL?.startsWith("/") && `VITE_RPC_URL is ${env.VITE_RPC_URL}, a dev-server proxy`,
+      env.VITE_MAINNET_RPC_URL?.startsWith("/") && `VITE_MAINNET_RPC_URL is ${env.VITE_MAINNET_RPC_URL}, a dev-server proxy`,
+    ].filter(Boolean);
+    if (problems.length) throw new Error(`Not a mainnet build: ${problems.join("; ")}. Set them (e.g. in .env.production.local), or ALLOW_TEST_BUILD=1.`);
+  }
+  return {
+    // Relative asset paths, so the page also works from a subpath (an IPFS gateway's /ipfs/<cid>/).
+    base: "./",
+    plugins: [csp()],
+    server: {
+      proxy: {
+        "/rpc": { target: process.env.LOCAL_RPC ?? "http://127.0.0.1:8545", changeOrigin: true, rewrite: () => "/" },
+        ...(mainnetTarget
+          ? {
+              "/mainnet": {
+                target: mainnetTarget,
+                changeOrigin: true,
+                rewrite: () => "/",
+                headers: mainnetToken ? { Authorization: `Bearer ${mainnetToken}` } : {},
+              },
+            }
+          : {}),
+      },
     },
-  },
+  };
 });

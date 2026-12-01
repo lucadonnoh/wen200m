@@ -21,7 +21,7 @@ const MESSAGES: Record<string, string> = {
   AlreadyClaimed: "This ticket has already been claimed.",
   NothingToRefund: "There's nothing to refund.",
   NotCanonical: "That header doesn't match the chain. Refresh and try again.",
-  OutOfWindow: "That block is too old to prove (more than ~27 hours ago).",
+  OutOfWindow: "That block can't be proven right now: it's either the newest block (try again in a few seconds) or more than ~27 hours old.",
   ProofWindowClosed: "Too late to prove: 30 hours after the deadline, the pool settles without a proof.",
   BadRlp: "That block header couldn't be decoded.",
   Reentrancy: "Blocked: the pool is busy with another call.",

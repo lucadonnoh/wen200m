@@ -1,0 +1,134 @@
+{
+ "seed": 10098,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796081641",
+  "basePrice": "167704218902082",
+  "doublingPeriod": "43795",
+  "priceFlatAt": "1796142275",
+  "genesis": "1680319333",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1796179973",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796081641",
+  "deadline": "1796179973",
+  "minHorizon": "86400",
+  "doublingPeriod": "43795",
+  "basePrice": "167704218902082",
+  "capTime": "1796142275",
+  "genesisTime": "1680319333",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796078161",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "9654179",
+     "9653771",
+     "9654383",
+     "9654074",
+     "9654014"
+    ],
+    "pay": "over",
+    "frac": 0.3812687637906745
+   }
+  },
+  {
+   "t": "1796078173",
+   "a": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 4,
+    "to": 2,
+    "id": "6773612118013214",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796078197",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "9654873",
+    "pay": "over",
+    "frac": 0.00030549463706463576
+   }
+  },
+  {
+   "t": "1796078221",
+   "a": {
+    "k": "proveNow",
+    "from": 0,
+    "raise": false
+   }
+  },
+  {
+   "t": "1796078257",
+   "a": {
+    "k": "refund",
+    "from": 1,
+    "to": 5
+   }
+  },
+  {
+   "t": "1796078269",
+   "a": {
+    "k": "seed",
+    "from": 1,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796078341",
+   "a": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "over",
+    "frac": 0.06823693389708549
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30000001"
+   }
+  },
+  {
+   "t": "1796080801",
+   "a": {
+    "k": "proveNow",
+    "from": 1,
+    "raise": false
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10098,
+   "step": 9,
+   "kind": "proveNow:chain-rejects",
+   "detail": "model accepts, chain reverts BeforeStart",
+   "action": {
+    "k": "proveNow",
+    "from": 1,
+    "raise": false
+   },
+   "t": "1796080801"
+  }
+ ]
+}

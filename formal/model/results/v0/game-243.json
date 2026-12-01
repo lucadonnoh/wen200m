@@ -1,0 +1,119 @@
+{
+ "seed": 243,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "839486450994134",
+  "doublingPeriod": "51284",
+  "priceFlatAt": "1796554887",
+  "genesis": "1642234174",
+  "slotSeconds": "12",
+  "minHorizon": "335268",
+  "deadline": "1796625947",
+  "threshold": "31045029",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31045029",
+  "startTime": "1796076686",
+  "deadline": "1796625947",
+  "minHorizon": "335268",
+  "doublingPeriod": "51284",
+  "basePrice": "839486450994134",
+  "capTime": "1796554887",
+  "genesisTime": "1642234174",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "31045029"
+   }
+  },
+  {
+   "t": "1796076718",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "12848150",
+    "pay": "exact",
+    "frac": 0.1328619304036945
+   }
+  },
+  {
+   "t": "1796089870",
+   "a": {
+    "k": "mine",
+    "n": 5,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796733958",
+   "a": {
+    "k": "approve",
+    "from": 2,
+    "spender": 6,
+    "id": "7893454934738322",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796751838",
+   "a": {
+    "k": "prove",
+    "from": 5,
+    "block": "24",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796758042",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "12904928",
+    "pay": "over",
+    "frac": 0.000512009736917913
+   }
+  },
+  {
+   "t": "1796758054",
+   "a": {
+    "k": "buyLater",
+    "from": 3,
+    "pay": "over",
+    "frac": 0.18172490817198902
+   }
+  },
+  {
+   "t": "1796759866",
+   "a": {
+    "k": "seed",
+    "from": 2,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 243,
+   "step": 8,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 2,
+    "value": "0"
+   },
+   "t": "1796759866"
+  }
+ ]
+}

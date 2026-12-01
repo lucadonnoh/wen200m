@@ -1,0 +1,148 @@
+{
+ "seed": 185,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "44868172664889",
+  "doublingPeriod": "595684",
+  "priceFlatAt": "1796151637",
+  "genesis": "1752084282",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1796309807",
+  "threshold": "30784689",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30784689",
+  "startTime": "1796076686",
+  "deadline": "1796309807",
+  "minHorizon": "86400",
+  "doublingPeriod": "595684",
+  "basePrice": "44868172664889",
+  "capTime": "1796151637",
+  "genesisTime": "1752084282",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796076702",
+   "a": {
+    "k": "approve",
+    "from": 3,
+    "spender": 2,
+    "id": "7611536099377933",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796417814",
+   "a": {
+    "k": "buyMany",
+    "from": 1,
+    "slots": [
+     "3701661",
+     "3685461"
+    ],
+    "pay": "over",
+    "frac": 0.0008456193365380169
+   }
+  },
+  {
+   "t": "1796417838",
+   "a": {
+    "k": "buyMany",
+    "from": 3,
+    "slots": [
+     "3701663",
+     "3683786",
+     "0",
+     "3701663"
+    ],
+    "pay": "over",
+    "frac": 0.0009965423816572874
+   }
+  },
+  {
+   "t": "1796581818",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "3683786",
+    "pay": "exact",
+    "frac": 0.0003306257166657597
+   }
+  },
+  {
+   "t": "1796658138",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "3683779",
+    "pay": "over",
+    "frac": 0.23864828026092053
+   }
+  },
+  {
+   "t": "1796658162",
+   "a": {
+    "k": "approve",
+    "from": 1,
+    "spender": 7,
+    "id": "3189941170934762",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796658186",
+   "a": {
+    "k": "proveNow",
+    "from": 7,
+    "raise": true
+   }
+  },
+  {
+   "t": "1796679414",
+   "a": {
+    "k": "mine",
+    "n": 1,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796697858",
+   "a": {
+    "k": "mine",
+    "n": 6,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796697930",
+   "a": {
+    "k": "seed",
+    "from": 1,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 185,
+   "step": 10,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 1,
+    "value": "0"
+   },
+   "t": "1796697930"
+  }
+ ]
+}

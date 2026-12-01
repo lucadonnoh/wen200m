@@ -1,0 +1,99 @@
+{
+ "threshold0": {
+  "n": 21,
+  "agree": 0,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"0\",\"startTime\":\"1796078458\",\"deadline\":\"1797628654\",\"minHorizon\":\"550990\",\"doublingPeriod\":\"227210\",\"basePrice\":\"944279473243138\",\"capTime\":\"1797228792\",\"genesisTime\":\"1766112216\",\"slotSeconds\":\"12\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"0\",\"startTime\":\"1796085781\",\"deadline\":\"1796662258\",\"minHorizon\":\"86400\",\"doublingPeriod\":\"281277\",\"basePrice\":\"408220535870271\",\"capTime\":\"1796347203\",\"genesisTime\":\"1736572321\",\"slotSeconds\":\"12\"}"
+  ]
+ },
+ "longSeason": {
+  "n": 23,
+  "agree": 18,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796074107\",\"deadline\":\"2198228800\",\"minHorizon\":\"299353\",\"doublingPeriod\":\"396474\",\"basePrice\":\"447128477631198\",\"capTime\":\"1796074107\",\"genesisTime\":\"1793085147\",\"slotSeconds\":\"12\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796078574\",\"deadline\":\"1863165497\",\"minHorizon\":\"329276\",\"doublingPeriod\":\"23958\",\"basePrice\":\"277350342022334\",\"capTime\":\"1796078574\",\"genesisTime\":\"1795633284\",\"slotSeconds\":\"2\"}"
+  ]
+ },
+ "slotSeconds0": {
+  "n": 20,
+  "agree": 20,
+  "examples": []
+ },
+ "capBeforeStart": {
+  "n": 22,
+  "agree": 0,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796078463\",\"deadline\":\"1796397814\",\"minHorizon\":\"86400\",\"doublingPeriod\":\"398439\",\"basePrice\":\"840201752780372\",\"capTime\":\"1796078462\",\"genesisTime\":\"1784893628\",\"slotSeconds\":\"5\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30284370\",\"startTime\":\"1796082489\",\"deadline\":\"1796335361\",\"minHorizon\":\"194195\",\"doublingPeriod\":\"511332\",\"basePrice\":\"387055759806514\",\"capTime\":\"1796082488\",\"genesisTime\":\"1741069170\",\"slotSeconds\":\"12\"}"
+  ]
+ },
+ "horizon<24h": {
+  "n": 16,
+  "agree": 16,
+  "examples": []
+ },
+ "capAfterDeadline": {
+  "n": 22,
+  "agree": 0,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30790365\",\"startTime\":\"1796078472\",\"deadline\":\"1797247418\",\"minHorizon\":\"339138\",\"doublingPeriod\":\"386025\",\"basePrice\":\"739392975030344\",\"capTime\":\"1797247419\",\"genesisTime\":\"1663827900\",\"slotSeconds\":\"12\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796078478\",\"deadline\":\"1796607182\",\"minHorizon\":\"86400\",\"doublingPeriod\":\"563707\",\"basePrice\":\"446472044277911\",\"capTime\":\"1796607183\",\"genesisTime\":\"1762551421\",\"slotSeconds\":\"12\"}"
+  ]
+ },
+ "horizon=24h": {
+  "n": 14,
+  "agree": 14,
+  "examples": []
+ },
+ "deadlineOnGrid": {
+  "n": 25,
+  "agree": 25,
+  "examples": []
+ },
+ "deadlineAtHorizon": {
+  "n": 23,
+  "agree": 9,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796038692\",\"deadline\":\"1796416109\",\"minHorizon\":\"377417\",\"doublingPeriod\":\"15770\",\"basePrice\":\"606722966023867\",\"capTime\":\"1796212162\",\"genesisTime\":\"1757460507\",\"slotSeconds\":\"12\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30528596\",\"startTime\":\"1796078530\",\"deadline\":\"1796402288\",\"minHorizon\":\"323758\",\"doublingPeriod\":\"166480\",\"basePrice\":\"450487748296701\",\"capTime\":\"1796858799\",\"genesisTime\":\"1742031950\",\"slotSeconds\":\"5\"}"
+  ]
+ },
+ "none": {
+  "n": 24,
+  "agree": 24,
+  "examples": []
+ },
+ "doubling0": {
+  "n": 26,
+  "agree": 0,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796078474\",\"deadline\":\"1797261010\",\"minHorizon\":\"601812\",\"doublingPeriod\":\"0\",\"basePrice\":\"628486280709950\",\"capTime\":\"1797159549\",\"genesisTime\":\"1731280886\",\"slotSeconds\":\"12\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30806695\",\"startTime\":\"1796078479\",\"deadline\":\"1798117696\",\"minHorizon\":\"505244\",\"doublingPeriod\":\"0\",\"basePrice\":\"930623174531974\",\"capTime\":\"1797468399\",\"genesisTime\":\"1737444128\",\"slotSeconds\":\"12\"}"
+  ]
+ },
+ "basePrice0": {
+  "n": 17,
+  "agree": 0,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796078481\",\"deadline\":\"1797077537\",\"minHorizon\":\"413010\",\"doublingPeriod\":\"252482\",\"basePrice\":\"0\",\"capTime\":\"1796160796\",\"genesisTime\":\"1763552004\",\"slotSeconds\":\"7\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796048037\",\"deadline\":\"1796995611\",\"minHorizon\":\"483833\",\"doublingPeriod\":\"72001\",\"basePrice\":\"0\",\"capTime\":\"1796335246\",\"genesisTime\":\"1692891481\",\"slotSeconds\":\"12\"}"
+  ]
+ },
+ "priceOverflow": {
+  "n": 21,
+  "agree": 0,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796086840\",\"deadline\":\"1798175153\",\"minHorizon\":\"490747\",\"doublingPeriod\":\"1\",\"basePrice\":\"955965895339846\",\"capTime\":\"1796087040\",\"genesisTime\":\"1702649632\",\"slotSeconds\":\"12\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30000001\",\"startTime\":\"1796078489\",\"deadline\":\"1796757839\",\"minHorizon\":\"308791\",\"doublingPeriod\":\"1\",\"basePrice\":\"622230064129235\",\"capTime\":\"1796078689\",\"genesisTime\":\"1755600785\",\"slotSeconds\":\"12\"}"
+  ]
+ },
+ "genesisAfterStart": {
+  "n": 26,
+  "agree": 3,
+  "examples": [
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"30683169\",\"startTime\":\"1796084167\",\"deadline\":\"1796855637\",\"minHorizon\":\"140642\",\"doublingPeriod\":\"404790\",\"basePrice\":\"583826304145794\",\"capTime\":\"1796446135\",\"genesisTime\":\"1796084168\",\"slotSeconds\":\"12\"}",
+   "README accepts, contract reverts BadConfig: {\"name\":\"Diff\",\"symbol\":\"DIFF\",\"threshold\":\"31112085\",\"startTime\":\"1796078484\",\"deadline\":\"1796465374\",\"minHorizon\":\"320738\",\"doublingPeriod\":\"528612\",\"basePrice\":\"755441709256001\",\"capTime\":\"1796114622\",\"genesisTime\":\"1796078485\",\"slotSeconds\":\"12\"}"
+  ]
+ }
+}

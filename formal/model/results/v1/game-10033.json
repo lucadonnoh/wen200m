@@ -1,0 +1,82 @@
+{
+ "seed": 10033,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796080372",
+  "basePrice": "799686353900317",
+  "doublingPeriod": "6105",
+  "priceFlatAt": "1796095709",
+  "genesis": "1776518860",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1796232442",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796080372",
+  "deadline": "1796232442",
+  "minHorizon": "86400",
+  "doublingPeriod": "6105",
+  "basePrice": "799686353900317",
+  "capTime": "1796095709",
+  "genesisTime": "1776518860",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30000001"
+   }
+  },
+  {
+   "t": "1796079508",
+   "a": {
+    "k": "prove",
+    "from": 2,
+    "block": "17",
+    "tamper": "future"
+   }
+  },
+  {
+   "t": "1796079724",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "6206299085821033"
+   }
+  },
+  {
+   "t": "1796081128",
+   "a": {
+    "k": "prove",
+    "from": 1,
+    "block": "19",
+    "tamper": "none"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10033,
+   "step": 4,
+   "kind": "prove:chain-rejects",
+   "detail": "model accepts, chain reverts BeforeStart",
+   "action": {
+    "k": "prove",
+    "from": 1,
+    "block": "19",
+    "tamper": "none"
+   },
+   "t": "1796081128"
+  }
+ ]
+}

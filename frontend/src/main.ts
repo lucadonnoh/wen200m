@@ -4,8 +4,12 @@ import {
   type Chain,
   type EIP1193Provider,
   type Hash,
+  type Hex,
   type PublicClient,
+  type TransactionReceipt,
   formatEther,
+  isAddress,
+  parseEventLogs,
   parseEther,
   zeroHash,
   createPublicClient,
@@ -23,10 +27,12 @@ import {
   type Statics,
   type Ticket,
   type Trend,
+  CrossingWatch,
+  MULTICALL3,
+  runStart,
   TicketIndex,
   blockRange,
   ethUsd,
-  findEarliestCrossing,
   rawHeader,
   readLive,
   readStatics,
@@ -36,7 +42,7 @@ import {
 } from "./chain";
 import { explain } from "./errors";
 import * as f from "./format";
-import { type MarketOrder, MarketIndex, SEAPORT, WETH, asComponents, asOrder, listingParams, offerParams, seaportAbi, wethAbi } from "./seaport";
+import { type MarketOrder, type MyOrder, MarketIndex, SEAPORT, WETH, asComponents, asOrder, listingParams, offerParams, seaportAbi, stillFillable, wethAbi } from "./seaport";
 import { type Mark, type Model as TunerModel, createTuner } from "./tuner";
 import { createNames } from "./names";
 import { createWheel } from "./wheel";
@@ -89,8 +95,9 @@ const S = {
   detecting: false,
   after: null as string | null, // an action (e.g. "buy") to carry on with once the wallet is connected and on the right chain
   // Settling.
-  crossing: null as { number: bigint; timestamp: bigint } | null,
-  crossingCheckedAt: 0,
+  crossing: null as { number: bigint; timestamp: bigint } | null, // the earliest provable 200M block on chain, if any
+  seed: 0n, // what the connected account seeded, refundable if nobody wins
+  skew: 0, // seconds to add to this device's clock to get the chain's (0 unless it's clearly off)
   flags: new Map<bigint, Flags>(),
   blockTimes: new Map<bigint, number>(), // pool-chain block -> timestamp, for "3m ago"
   // UI.
@@ -104,8 +111,10 @@ const S = {
   seenIds: null as Set<bigint> | null, // tickets already announced, for the "new guess" toast
   // The market: live Seaport listings (ETH) and offers (WETH) on our tickets.
   market: [] as MarketOrder[],
+  myOrders: [] as MyOrder[], // every open order of yours, fillable now or not, so you can cancel it
   seenOrders: null as Set<string> | null, // orders already announced
   form: null as "sell" | "offer" | null, // the trade form open under the dial
+  tradeInput: "", // what's typed in it, kept across redraws
   late: [] as bigint[], // tickets bought at or after the proven crossing: they can't win
   lateSlots: [] as bigint[], // late slots still in the winner search: each costs finalize() gas
 };
@@ -113,57 +122,146 @@ const S = {
 const index = POOL ? new TicketIndex(client, POOL, cfg.DEPLOY_BLOCK) : null;
 const market = POOL ? new MarketIndex(client, POOL, cfg.DEPLOY_BLOCK) : null;
 const $ = (id: string) => document.getElementById(id)!;
-const now = () => BigInt(Math.floor(Date.now() / 1000));
+/** The time, by the chain's clock: this device's, corrected if it's clearly off (prices, deadlines). */
+const nowS = () => Date.now() / 1000 + S.skew;
+const now = () => BigInt(Math.floor(nowS()));
 const dayOf = (ts: bigint | number) => Math.floor(Number(ts) / DAY) * DAY;
 const plural = (n: number | bigint, one: string, many: string) => `${n.toLocaleString("en-US")} ${n == 1 ? one : many}`;
 
 // ------------------------------------------------------------------ data: the pool
 
-let refreshing = false;
 let indexReady = false; // the tuner waits for the guesses, so it opens in the right place
+let refreshing: Promise<void> | null = null;
+let refreshAfter: Promise<void> | null = null;
 
-async function refresh() {
-  if (!POOL || !index || refreshing) return;
-  refreshing = true;
+/** Reads the pool. A call made while a read runs (which may have started before the caller's
+ *  transaction landed) gets one more read after it, and resolves when that one is done. */
+function refresh(): Promise<void> {
+  if (!refreshing) {
+    refreshing = readPool().finally(() => (refreshing = null));
+    return refreshing;
+  }
+  refreshAfter ??= refreshing.then(() => {
+    refreshAfter = null;
+    return refresh();
+  });
+  return refreshAfter;
+}
+
+let crossingWatch: CrossingWatch | null = null;
+let lateFinal = false; // after finalization the late tickets are settled: read them once
+
+/** A 200M block is on chain but nobody has proven it yet (or this very block is one). The contract
+ *  still sells, but a ticket bought now is late: it can't win, and its money stays in the pot. */
+function crossedUnproven(live: Live, st: Statics): boolean {
+  return live.crossingTime === 0n && !live.finalized && (!!S.crossing || live.gasLimit >= st.threshold);
+}
+
+let scanning = false;
+let quickFound = false; // S.crossing came from quickCrossing, not (yet) from a full scan
+let quickRunning = false;
+
+/** This block is at 200M and nothing is known yet: the quick answer (where the current run of 200M
+ *  blocks starts), so "Prove it" shows at once, even while a long first scan is still going. */
+async function quickCrossing(live: Live, st: Statics) {
+  if (quickRunning) return;
+  quickRunning = true;
   try {
+    const quick = await runStart(client, live.blockNumber, st.threshold, st.startTime, st.deadline);
+    if (quick && (!S.crossing || quick.number < S.crossing.number)) {
+      S.crossing = quick;
+      quickFound = true;
+      if (S.live && crossedUnproven(S.live, st)) S.live.salesOpen = false;
+      render();
+    }
+  } catch {
+    // The full scan will get there.
+  } finally {
+    quickRunning = false;
+  }
+}
+
+/** The earliest provable 200M block (also one earlier than a proven one), for "Prove it", and to
+ *  stop selling once one is on chain. A failed read keeps the last answer; the next block retries. */
+async function scanCrossing(live: Live, st: Statics) {
+  if (scanning) return;
+  scanning = true;
+  try {
+    crossingWatch ??= new CrossingWatch(client, st.threshold, st.startTime, st.deadline);
+    const scanned = await crossingWatch.scan(live.blockNumber, live.gasLimit);
+    // This scan may have started before the quick answer came in (and not seen its blocks yet):
+    // keep that answer unless the scan found an earlier block. The next scan is the authority.
+    let found = scanned;
+    if (quickFound && S.crossing && (!scanned || S.crossing.number < scanned.number)) found = S.crossing;
+    quickFound = false;
+    const changed = found?.number !== S.crossing?.number;
+    S.crossing = found;
+    if (S.live && crossedUnproven(S.live, st)) S.live.salesOpen = false;
+    if (changed) render();
+  } catch {
+    // Try again on the next block.
+  } finally {
+    scanning = false;
+  }
+}
+
+async function readPool() {
+  if (!POOL || !index) return;
+  try {
+    if (cfg.CHAIN_ID === 1 && cfg.DEPLOY_BLOCK === 0n) throw new Error("This page isn't set up yet: VITE_DEPLOY_BLOCK (the pool's deploy block) is missing.");
     S.statics ??= await readStatics(client, POOL);
     const st = S.statics;
+    if (Number(st.genesisTime) !== cfg.BEACON_GENESIS || Number(st.slotSeconds) !== cfg.SLOT_SECONDS) {
+      throw new Error("This page's slot times don't match the pool's. Check which chain the page is set up for.");
+    }
+    const asked = Date.now() / 1000;
     const live = await readLive(client, POOL);
+    // A device clock that's clearly off would show the wrong price and deadlines: follow the chain's.
+    const off = Number(live.blockTime) - asked;
+    S.skew = Math.abs(off) > 60 ? off : 0;
+    // Stop selling as soon as this block reaches 200M, before any other read can fail.
+    if (crossedUnproven(live, st)) live.salesOpen = false;
     S.live = live;
+
+    if (live.finalized) S.crossing = null;
+    else {
+      if (!S.crossing && live.gasLimit >= st.threshold) void quickCrossing(live, st);
+      void scanCrossing(live, st); // in the background: the first scan can take a while
+    }
+
     await index.sync(live.blockNumber);
     indexReady = true;
     announceNewGuesses();
     if (market) {
       try {
         await market.sync(live.blockNumber);
-        await market.check(live.blockTime, (id) => index.tickets.get(id)?.owner ?? null, tradable);
+        await market.check(live.blockTime, (id) => index.tickets.get(id)?.owner ?? null, { canMove: canMove(), show: tradable() }, S.account);
         S.market = market.live;
+        S.myOrders = market.mine;
         announceOrders();
       } catch {
         // The market is extra: if reading it fails, the game still works. Try again next time.
       }
     }
 
-    // Near 200M, look for the earliest provable crossing block on the pool's chain (at most once a minute).
-    const near = live.gasLimit * 100n >= st.threshold * 99n;
-    if (!live.finalized && near && Date.now() - S.crossingCheckedAt > 60_000) {
-      S.crossingCheckedAt = Date.now();
-      S.crossing = await findEarliestCrossing(client, st.threshold, st.startTime);
-    }
-    if (S.crossing && S.crossing.timestamp >= st.deadline) S.crossing = null; // the pool rejects those proofs
-    // A 200M block is on chain but nobody has proven it yet. The contract still sells, but a ticket
-    // bought now is late: it can't win, and its money stays in the pot. Stop offering them.
-    if (S.crossing && live.crossingTime === 0n) live.salesOpen = false;
-
     if (live.finalized) {
-      const ids = new Set([...closest().map((t) => t.id), ...mine().map((t) => t.id)]);
-      S.flags = await readTicketFlags(client, POOL, [...ids]);
+      S.flags = await readTicketFlags(client, POOL, mine().map((t) => t.id));
+      S.seed = live.winnerCount === 0n && S.account ? await client.readContract({ address: POOL, abi: poolAbi, functionName: "seedOf", args: [S.account] }) : 0n;
     }
 
-    // After a proof: which tickets were bought at or after the moment (and aren't voided yet)?
-    const lt = live.crossingTime !== 0n && !live.finalized ? await lateTickets() : { late: [], slots: [] };
-    S.late = lt.late;
-    S.lateSlots = lt.slots;
+    // After a proof: which tickets were bought at or after the moment (they can't win), and the
+    // late slots nobody has voided yet.
+    if (live.crossingTime === 0n) {
+      S.late = [];
+      S.lateSlots = [];
+    } else if (!lateFinal) {
+      const lt = await lateTickets();
+      if (lt) {
+        S.late = lt.late;
+        S.lateSlots = live.finalized ? [] : lt.slots;
+        lateFinal = live.finalized;
+      }
+    }
 
     // Timestamps for the latest guesses ("3m ago").
     const missing = latest(6).map((t) => t.block).filter((b) => !S.blockTimes.has(b));
@@ -174,7 +272,6 @@ async function refresh() {
   } catch (e) {
     S.loadError = explain(e);
   } finally {
-    refreshing = false;
     render();
   }
 }
@@ -276,27 +373,45 @@ function priceAt(t: number): number {
 
 // ------------------------------------------------------------------ actions
 
-async function run(key: string, done: string, send: (account: Address) => Promise<Hash>) {
-  if (S.pending.has(key) || !S.account) return;
+/** `done` may be worked out from the receipt (what actually happened), and is shown as soon as it lands. */
+async function run(key: string, done: string | ((receipt: TransactionReceipt) => string), send: (account: Address) => Promise<Hash>): Promise<TransactionReceipt | null> {
+  if (S.pending.has(key) || !S.account) return null;
+  const account = S.account;
   S.pending.add(key);
   S.errors.delete(key);
   S.notes.delete(key);
-  render();
   try {
-    const hash = await send(S.account);
+    render();
+    const hash = await send(account);
     S.notes.set(key, "Submitted. Waiting for confirmation…");
     render();
-    const receipt = await client.waitForTransactionReceipt({ hash });
-    if (receipt.status !== "success") throw new Error("The transaction reverted.");
-    S.notes.set(key, `${done} ${txLink(hash)}`);
+    const receipt = await confirmed(hash);
+    // A sped-up transaction lands under a new hash: link the one that landed.
+    S.notes.set(key, `${typeof done === "function" ? done(receipt) : done} ${txLink(receipt.transactionHash)}`);
     await refresh();
+    return receipt;
   } catch (e) {
     S.errors.set(key, explain(e));
     S.notes.delete(key);
+    return null;
   } finally {
     S.pending.delete(key); // always release, even if the wallet request was rejected
     render();
   }
+}
+
+/** Waits for a transaction to land. Fails if it reverted, or if the wallet put a different
+ *  transaction in its place: "Cancel" in a wallet sends 0 ETH to yourself with the same nonce, and
+ *  viem then resolves with that (successful) receipt. A speed-up ("repriced") is the same call. */
+async function confirmed(hash: Hash): Promise<TransactionReceipt> {
+  const swap = { reason: null as string | null };
+  // A long wait rather than viem's 3 minutes: giving up early would re-enable the button while the
+  // transaction can still land.
+  const receipt = await client.waitForTransactionReceipt({ hash, timeout: 30 * 60_000, onReplaced: (r) => (swap.reason = r.reason) });
+  if (swap.reason === "cancelled") throw new Error("The transaction was cancelled in your wallet.");
+  if (swap.reason === "replaced") throw new Error("Your wallet replaced the transaction with a different one.");
+  if (receipt.status !== "success") throw new Error("The transaction reverted.");
+  return receipt;
 }
 
 function walletClient(account: Address) {
@@ -338,15 +453,25 @@ function onTune(t: number) {
   if (pick === S.pick) return;
   S.form = null;
   S.pick = pick;
+  pickedAt = performance.now();
   S.errors.delete("buy");
   S.notes.delete("buy");
   renderPick();
 }
 
+let pickedAt = 0; // when the slot under the needle last changed
+
+/** The buttons under the dial carry no slot: they act on the slot under the needle. That must not be
+ *  one it's passing over: still gliding or coasting, or changed a moment ago (a jump lands on the
+ *  next frame, and the thumbwheel coasts a detent at a time). */
+function dialSettling(): boolean {
+  return tuner.moving || wheel.moving || performance.now() - pickedAt < 400;
+}
+
 /** Tunes to the first slot at or after ts, or to the shared ticket for the deadline. */
 function tuneTo(ts: number, glide = true) {
   const st = S.statics;
-  if (!st) return;
+  if (!st || !Number.isFinite(ts)) return; // a date the field let through but no clock can show
   if (ts >= Number(st.deadline)) return tuner.later();
   tuner.set(slotTime(slotAt(ts)), glide);
 }
@@ -369,12 +494,22 @@ function startSlot(): number {
 function shareLink(guess: number): string {
   const when = S.statics && guess === Number(S.statics.deadline) ? `not before ${f.day(guess)}` : f.utc(guess);
   const text = `wen 200M? My guess for Ethereum's gas limit: ${when}. Closest guess takes the pot.`;
-  const url = `${location.origin}/${S.statics && guess !== Number(S.statics.deadline) ? `#slot=${slotAt(guess)}` : ""}`;
+  const url = `${location.origin}${location.pathname}${S.statics && guess !== Number(S.statics.deadline) ? `#slot=${slotAt(guess)}` : ""}`;
   return `<a href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}" target="_blank" rel="noopener">Share your guess</a>`;
 }
 
+/** Checked again right before the wallet opens: a ticket bought once a 200M block is on chain
+ *  can't win, and its money stays in the pot. */
+function stillSelling(live: Live) {
+  if (crossedUnproven(live, S.statics!)) throw new Error("A 200M block is already on chain, so a ticket bought now can't win. Sales are closed.");
+  if (!live.salesOpen) throw new Error("Ticket sales are closed.");
+}
+
 async function buy() {
+  if (!S.live?.salesOpen) return void fail("buy", "Ticket sales are closed.");
   if (S.cart.length) return buyCart();
+  // The button carries no slot (see renderPick): it buys whatever is under the needle.
+  if (dialSettling()) return void fail("buy", "Wait for the dial to stop, then press Buy.");
   const st = S.statics!;
   const picked = pickedGuess();
   const slot = pickedSlot();
@@ -384,6 +519,7 @@ async function buy() {
   if (slot !== null && slotOwner(slot)) return void fail("buy", "Someone already owns this slot.");
   await run("buy", `${slot !== null ? `Slot ${slot.toLocaleString("en-US")} is yours.` : "Ticket bought."} ${shareLink(picked)}.`, async (account) => {
     const live = await readLive(client, POOL!);
+    stillSelling(live);
     const value = live.price + live.price / 100n; // 1% headroom; the contract refunds the rest
     if (slot === null) {
       const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "buyLater", value });
@@ -396,43 +532,52 @@ async function buy() {
 
 /** Every slot in the cart, in one transaction (all or nothing; the contract refunds any excess). */
 async function buyCart() {
+  S.notes.delete("cart"); // an older note; pruning now says what this purchase dropped
   pruneCart();
   const slots = [...S.cart];
   if (!slots.length) return;
   const n = slots.length;
-  S.notes.delete("cart");
-  await run("buy", `${plural(n, "slot is", "slots are")} yours. ${shareLink(slotTime(slots[0]))}.`, async (account) => {
+  // buyMany skips slots someone else bought first (and refunds them): say how many you got, from the
+  // receipt itself (the ticket index may not have caught up yet, and the wallet may have switched
+  // accounts meanwhile).
+  const note = (receipt: TransactionReceipt) => {
+    const bought = parseEventLogs({ abi: poolAbi, eventName: "Bought", logs: receipt.logs }).filter((l) => l.address.toLowerCase() === POOL!.toLowerCase());
+    const got = bought.length;
+    const share = got ? shareLink(Number(bought[0].args.guess)) : "";
+    // Out of the cart as soon as it lands (not after the page re-reads the pool): only the slots
+    // this transaction was for, so any added while it confirmed stay.
+    S.notes.delete("cart");
+    setCart(S.cart.filter((s) => !slots.includes(s)));
+    return got < n ? `${got} of ${n} slots are yours. ${n - got === 1 ? "One was" : `${n - got} were`} taken first, and refunded. ${share}.` : `${plural(n, "slot is", "slots are")} yours. ${share}.`;
+  };
+  await run("buy", note, async (account) => {
     const live = await readLive(client, POOL!);
+    stillSelling(live);
     const value = (live.price * BigInt(n) * 101n) / 100n; // 1% headroom
     const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "buyMany", args: [slots.map(BigInt)], value });
     return walletClient(account).writeContract(request);
   });
-  if (!S.errors.has("buy")) {
-    // buyMany skips slots someone else bought first (and refunds them): say how many you got.
-    const me = S.account?.toLowerCase();
-    const got = slots.filter((s) => slotOwner(s)?.toLowerCase() === me).length;
-    if (got < n) S.notes.set("buy", `${got} of ${n} slots are yours. ${n - got === 1 ? "One was" : `${n - got} were`} taken first, and refunded. ${shareLink(slotTime(slots[0]))}.`);
-    setCart([]);
-  }
 }
 
 /** Tickets bought at or after the proven 200M block (the pool skips them when it finalizes), and
  *  the late slots nobody has voided yet. */
-async function lateTickets(): Promise<{ late: bigint[]; slots: bigint[] }> {
+/** Null if part of the read failed: a gap must not pass for "not late". */
+async function lateTickets(): Promise<{ late: bigint[]; slots: bigint[] } | null> {
   const all = tickets();
   if (!all.length) return { late: [], slots: [] };
   const r = await client.multicall({
-    multicallAddress: "0xcA11bde05977b3631167028862bE2a173976CA11",
+    multicallAddress: MULTICALL3,
     allowFailure: true,
     contracts: all.flatMap((t) => [
       { address: POOL!, abi: poolAbi, functionName: "isLate", args: [t.id] } as const,
       { address: POOL!, abi: poolAbi, functionName: "voided", args: [t.id] } as const,
     ]),
   });
+  if (r.some((x) => x.status !== "success")) return null;
   const late: bigint[] = [];
   const slots: bigint[] = [];
   all.forEach((t, i) => {
-    if (r[2 * i].status !== "success" || r[2 * i].result !== true) return;
+    if (r[2 * i].result !== true) return;
     late.push(t.id);
     if (t.id < 1n << 64n && r[2 * i + 1].result === false) slots.push(t.id);
   });
@@ -466,8 +611,36 @@ async function prove() {
   const c = S.crossing;
   if (!c) return;
   await run("prove", "200M block proven.", async (account) => {
-    const header = await rawHeader(client, c.number);
+    // The pool checks the header against the hash of a past block: the newest block isn't one yet.
+    for (let i = 0; (await client.getBlockNumber({ cacheTime: 0 })) <= c.number; i++) {
+      if (i === 15) throw new Error("That block is still the newest one. It can be proven from the next block on: try again in a few seconds.");
+      S.notes.set("prove", "Waiting for the next block…");
+      render();
+      await new Promise((r) => setTimeout(r, 2_000));
+    }
+    let header: Hex | null = null;
+    try {
+      header = await rawHeader(client, c.number);
+    } catch (e) {
+      // A fork may add header fields this page can't rebuild yet. If the current block is at 200M
+      // too, the pool can record that one instead (later than the first, but an earlier proof
+      // can still replace it).
+      const live = await readLive(client, POOL!);
+      if (live.gasLimit < S.statics!.threshold) throw e;
+    }
+    if (!header) {
+      const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "proveCrossingNow" });
+      return walletClient(account).writeContract(request);
+    }
     const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "proveCrossing", args: [header] });
+    return walletClient(account).writeContract(request);
+  });
+}
+
+/** Nobody won: give the connected account's seed back to it. */
+async function refundSeed() {
+  await run("refund-seed", "Your seed is back in your wallet.", async (account) => {
+    const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "refundSeed", args: [account] });
     return walletClient(account).writeContract(request);
   });
 }
@@ -523,20 +696,25 @@ const modal = () => $("wallet-modal") as HTMLDialogElement;
 
 function adopt(key: string, provider: EIP1193Provider, account: Address, chainId: number) {
   S.stopListening?.();
+  if (S.account?.toLowerCase() !== account.toLowerCase()) S.form = null; // a form was for whoever was here before
   S.provider = provider;
   S.account = account;
   S.walletChain = chainId;
   S.walletKey = key;
   S.stopListening = listen(provider, {
     accounts: (a) => {
-      if (!a[0]) return disconnect();
+      if (!a[0] || !isAddress(a[0])) return disconnect();
       S.account = a[0];
+      S.form = null; // a sell or offer form was for the previous account
       refresh();
     },
     chain: (id) => {
       S.walletChain = id;
       render();
     },
+    // A phone wallet can end the session from its side. (A browser wallet's "disconnect" only means
+    // it lost its own RPC, so it's ignored.)
+    ...(key === "walletconnect" ? { disconnect: () => disconnect() } : {}),
   });
   remember(key);
 }
@@ -556,11 +734,14 @@ async function openWalletModal() {
   }
 }
 
+let connectSeq = 0; // a connection attempt the person has walked away from must not land later
+
 /** `cancel`: the person closed it, so whatever they were about to do is off. */
 function closeWalletModal(cancel = false) {
   if (cancel) {
     S.after = null;
     S.connecting = null; // a wallet prompt that never answers mustn't leave the list stuck
+    connectSeq++;
   }
   S.walletModal = false;
   document.body.classList.remove("modal-open");
@@ -574,24 +755,30 @@ async function connectWith(key: string) {
   S.connecting = key;
   S.errors.delete("wallet");
   renderWalletModal();
+  const seq = ++connectSeq;
   try {
     if (S.walletKey === "walletconnect") await (S.provider as unknown as { disconnect?: () => Promise<void> })?.disconnect?.().catch(() => {});
     // WalletConnect shows its own QR code, which must not sit under this modal.
     if (!w.provider) closeWalletModal();
     const provider = w.provider ?? (await walletConnect(wcOptions()))!;
     const { account, chainId } = await connect(provider);
+    if (seq !== connectSeq) return; // closed, or another wallet chosen, meanwhile
     adopt(key, provider, account, chainId);
     S.connecting = null;
     closeWalletModal();
-    if (chainId !== cfg.CHAIN_ID) {
+    // An action waiting to carry on asks for the switch itself (once), so only ask here otherwise.
+    if (chainId !== cfg.CHAIN_ID && !S.after) {
       try {
         await switchChain(provider, cfg.CHAIN_ID);
         S.walletChain = cfg.CHAIN_ID;
       } catch {} // stays connected: the wallet button says so, and the next action asks again
     }
-    refresh();
-    if (S.after) await carryOn();
+    if (S.after) {
+      await refresh(); // the action runs as this account: its tickets and orders first
+      await carryOn();
+    } else refresh();
   } catch (e) {
+    if (seq !== connectSeq) return;
     S.connecting = null;
     const msg = explain(e);
     await openWalletModal();
@@ -646,14 +833,22 @@ async function carryOn() {
     await onClick(next);
   } catch (e) {
     S.after = null;
-    fail(next.split(":")[0] === "buy" ? "buy" : next, explain(e));
+    fail(errorKey(next), explain(e));
   }
+}
+
+/** Where an action's error shows: trades under the dial (and in the market), the rest by their key. */
+function errorKey(act: string): string {
+  const verb = act.split(":")[0];
+  if (verb === "buy") return "buy";
+  if (["fill", "accept", "cancel", "cancel-all", "list", "offer"].includes(verb)) return "trade";
+  return act;
 }
 
 /** An action pressed before connecting: the wallet modal, then the action. */
 function startConnect(after: string | null) {
   S.after = after;
-  if (after) S.errors.delete(after.split(":")[0] === "buy" ? "buy" : after);
+  if (after) S.errors.delete(errorKey(after));
   void openWalletModal();
 }
 
@@ -699,10 +894,10 @@ async function onClick(act: string, el?: HTMLElement) {
     case "slot":
       return tuner.set(slotTime(Number(arg)), true);
     case "cart-add": {
-      // Add exactly the slot under the needle, and stop the dial there if it was still settling.
+      // Add exactly the slot under the needle, not one it's passing over.
+      if (dialSettling()) return fail("cart", "Wait for the dial to stop, then add.");
       const slot = pickedSlot();
       if (slot === null || slotOwner(slot)) return;
-      tuner.set(slotTime(slot));
       S.notes.delete("cart");
       return setCart([...S.cart, slot]);
     }
@@ -714,6 +909,7 @@ async function onClick(act: string, el?: HTMLElement) {
       return setCart(S.cart.filter((s) => s !== Number(arg)));
     case "form":
       S.form = S.form === arg ? null : (arg as "sell" | "offer");
+      S.tradeInput = "";
       S.errors.delete("trade");
       renderPick();
       if (S.form) (document.getElementById("trade-amount") as HTMLInputElement | null)?.focus();
@@ -724,6 +920,12 @@ async function onClick(act: string, el?: HTMLElement) {
       return acceptOffer(arg);
     case "cancel":
       return cancelOrder(arg);
+    case "cancel-all":
+      return cancelAll();
+    case "refund-seed":
+      return refundSeed();
+    case "resolve":
+      return $("resolve").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     case "list":
       return listForSale();
     case "offer":
@@ -801,10 +1003,10 @@ function lookupName(a: string) {
 /** The primary button for an action. It always names the action; without a wallet (or on the wrong
  *  chain) pressing it connects (or switches) first and then carries on, so "Connect wallet" lives only
  *  in the masthead. */
-function action(key: string, label: string, busy: string): string {
-  if (!S.account || S.walletChain !== cfg.CHAIN_ID) return `<button type="button" class="primary" data-act="ready" data-after="${key}">${label}</button>`;
+function action(key: string, label: string, busy: string, cls = "primary"): string {
+  if (!S.account || S.walletChain !== cfg.CHAIN_ID) return `<button type="button" class="${cls}" data-act="ready" data-after="${key}">${label}</button>`;
   const pending = S.pending.has(key);
-  return `<button type="button" class="primary" data-act="${key}" ${pending ? "disabled" : ""}>${pending ? `<span class="spinner"></span>${busy}` : label}</button>`;
+  return `<button type="button" class="${cls}" data-act="${key}" ${pending ? "disabled" : ""}>${pending ? `<span class="spinner"></span>${busy}` : label}</button>`;
 }
 
 function feedback(key: string): string {
@@ -846,7 +1048,7 @@ function renderWalletModal() {
     body = `<div class="wm-card">
         <div class="wm-card-title">Connected${S.walletKey === "walletconnect" ? " via WalletConnect" : ""}</div>
         ${name ? `<div class="wm-name">${f.esc(name)}</div>` : ""}
-        <div class="wm-addr">${a}</div>
+        <div class="wm-addr">${f.esc(a)}</div>
       </div>
       ${wrong ? `<button type="button" class="wm-option wm-center" data-act="switch">Switch to ${f.esc(chain.name)}</button>` : ""}
       <button type="button" class="wm-option wm-center wm-disconnect" data-act="disconnect">Disconnect</button>`;
@@ -938,8 +1140,8 @@ function renderTally() {
   // Recent activity, when there is some: tap it to see that guess on the dial.
   const last = latest(1)[0];
   const at = last ? S.blockTimes.get(last.block) : undefined;
-  const fresh = at !== undefined && Date.now() / 1000 - at < DAY;
-  setHTML("lede", fresh ? `${rule} <button type="button" class="text lede-latest" data-act="tune:${last!.guess}">Last guess ${f.ago(Date.now() / 1000 - at!)}</button>` : rule);
+  const fresh = at !== undefined && nowS() - at < DAY;
+  setHTML("lede", fresh ? `${rule} <button type="button" class="text lede-latest" data-act="tune:${last!.guess}">Last guess ${f.ago(nowS() - at!)}</button>` : rule);
 
   if (potShown !== null && live.pot > potShown) countUp(potShown, live.pot);
   else if (!counting) drawPot(Number(live.pot) / 1e18);
@@ -953,7 +1155,7 @@ function renderTally() {
   if (yours.length) {
     const ws = myWindows();
     const covered = ws.reduce((n, w) => n + w.len, 0);
-    const left = Math.max(1, Number(st.deadline) - Date.now() / 1000);
+    const left = Math.max(1, Number(st.deadline) - nowS());
     const pct = Math.round((covered / left) * 100);
     setHTML("you-line", `<button type="button" class="you-btn" data-act="mine">You hold ${plural(yours.length, "slot", "slots")}: <strong>${f.duration(covered)}</strong> of windows, ${pct < 1 ? "under 1" : pct}% of what's left of the season.</button>`);
   }
@@ -1022,27 +1224,27 @@ function fitStakes(force = false) {
 /** "Ticket price doubles every week: $1.69 by Dec 6", or where it stops once the climb is about to end. */
 function climbLine(): string {
   const st = S.statics!;
-  const nowS = Date.now() / 1000;
+  const tNow = nowS();
   const cap = Number(st.capTime);
   const money = (eth: number) => (S.usd === null ? `${eth.toPrecision(3)} ETH` : f.dollarsOf(eth, S.usd));
   const short = (t: number) => f.day(t).replace(/, \d{4}$/, "");
-  if (nowS >= cap) return "";
-  if (nowS + 7 * DAY >= cap) return `<b class="s-climb">Ticket price stops rising at ${money(priceAt(cap))} on ${short(cap)}</b>`;
+  if (tNow >= cap) return "";
+  if (tNow + 7 * DAY >= cap) return `<b class="s-climb">Ticket price stops rising at ${money(priceAt(cap))} on ${short(cap)}</b>`;
   const every = st.doublingPeriod === 7n * 86_400n ? "every week" : `every ${f.duration(st.doublingPeriod)}`;
-  const at = nowS + Number(st.doublingPeriod);
+  const at = tNow + Number(st.doublingPeriod);
   return `<b class="s-climb">Ticket price doubles ${every}: ${money(priceAt(at))} by ${short(at)}</b>`;
 }
 
 /** The ticket price, live to six significant digits: the trailing digits tick up as you watch. */
 function meter(): string {
   if (!S.statics) return "";
-  const s = priceAt(Date.now() / 1000).toPrecision(5);
+  const s = priceAt(nowS()).toPrecision(5);
   return `${s.slice(0, -2)}<span class="tick">${s.slice(-2)}</span>`;
 }
 
 /** The ticket price in dollars, ticking with the meter. */
 function meterUsd(): string {
-  return S.statics ? f.dollarsOf(priceAt(Date.now() / 1000), S.usd) : "";
+  return S.statics ? f.dollarsOf(priceAt(nowS()), S.usd) : "";
 }
 
 function renderNews() {
@@ -1055,12 +1257,14 @@ function renderNews() {
       news = live.crossingTime !== 0n && live.crossingTime < st.deadline ? `Hit 200M at ${f.utc(live.target)}.` : `No 200M before ${f.day(st.deadline)}.`;
     } else if (live.crossingTime !== 0n) {
       news = `Hit 200M at ${f.utc(live.crossingTime)}. Final in ${f.duration(live.finalizeAt - t)}.`;
-    } else if (S.crossing) {
-      news = `Hit 200M at ${f.utc(S.crossing.timestamp)}. Waiting for someone to prove it.`;
+    } else if (S.crossing || live.gasLimit >= st.threshold) {
+      // Up top, where everyone sees it: the proof settles the moment, and open orders can still fill until then.
+      const at = S.crossing ? `at ${f.utc(S.crossing.timestamp)}` : "in the latest block";
+      news = `Hit 200M ${at}. Waiting for someone to prove it. <button type="button" class="text" data-act="resolve">Prove it</button>${S.myOrders.length ? ` Cancel your open orders in the market first: until the proof, they can still be filled.` : ""}`;
     }
   }
   if (!news && S.trend?.eta != null && S.blocks.at(-1)!.gasLimit < MAINNET_THRESHOLD) news = `Climbing. At this pace, 200M around ${f.utc(S.trend.eta)}.`;
-  $("news").textContent = news;
+  setHTML("news", news);
   $("news").hidden = !news;
 }
 
@@ -1069,8 +1273,11 @@ function renderNews() {
 /** Guesses grouped by time ("not before" tickets share one), earliest first. */
 type Stake = { at: number; tickets: Ticket[] };
 function stakes(): Stake[] {
+  // Once the moment is proven, a ticket bought at or after it can't win: it holds no window.
+  const late = new Set(S.late);
   const by = new Map<number, Ticket[]>();
   for (const t of tickets()) {
+    if (late.has(t.id)) continue;
     const g = Number(t.guess);
     if (!by.has(g)) by.set(g, []);
     by.get(g)!.push(t);
@@ -1085,7 +1292,7 @@ function myWindows(): MyWindow[] {
   if (!me || !S.statics) return [];
   const list = stakes();
   const mineAt = (i: number) => list[i].tickets.some((t) => t.owner.toLowerCase() === me);
-  const now = Date.now() / 1000;
+  const now = nowS();
   const end = Number(S.statics.deadline);
   const out: MyWindow[] = [];
   for (let i = 0; i < list.length; i++) {
@@ -1176,7 +1383,7 @@ function buildTunerModel(): TunerModel | null {
     const listed = s.at === deadline ? undefined : listingOf(s.tickets[0].id);
     return { at: s.at, who, mine, n: s.tickets.length, sale: listed ? usdOrEth(listed.price) : undefined };
   });
-  const from = Math.max(Date.now() / 1000, Number(st.startTime));
+  const from = Math.max(nowS(), Number(st.startTime));
   return {
     marks,
     from,
@@ -1238,7 +1445,12 @@ function renderPick() {
   setHTML("ro-time-text", later ? "" : f.clock(g));
   $("ro-time-wrap").hidden = later;
   $("ro-slot-wrap").hidden = later;
-  if (!isFocused("ro-date")) ($("ro-date") as HTMLInputElement).value = new Date(g * 1000).toISOString().slice(0, 10);
+  if (!isFocused("ro-date")) {
+    const day = $("ro-date") as HTMLInputElement;
+    day.value = new Date(g * 1000).toISOString().slice(0, 10);
+    day.min = new Date(Number(st.startTime) * 1000).toISOString().slice(0, 10);
+    day.max = new Date(deadline * 1000).toISOString().slice(0, 10);
+  }
   if (!isFocused("ballot-time")) ($("ballot-time") as HTMLInputElement).value = f.clock(g);
   if (!isFocused("ballot-slot") && slot !== null) ($("ballot-slot") as HTMLInputElement).value = String(slot);
   const said = later ? notBefore() : f.utc(g);
@@ -1258,14 +1470,14 @@ function renderPick() {
     stake = `<span class="stake-len">${len || "All"}<span class="stake-unit">window</span></span><span class="stake-sub">${from === null ? "Yours wherever it lands" : `Yours if 200M lands after ${SHORT.format(new Date(from * 1000))} UTC`}, or not at all. Shared with ${others ? plural(others, "other ticket", "other tickets") : "anyone else who picks it"}.</span>`;
   } else {
     const { from, to } = stretchFor(g, list);
-    const a = from ?? Date.now() / 1000;
+    const a = Math.max(from ?? nowS(), nowS()); // what's left of it: time already gone can't win
     const len = to === null ? `${f.duration(deadline - a)}+` : f.duration(to - a);
     if (owner) {
       const me = S.account && owner.toLowerCase() === S.account.toLowerCase();
       const next = nextFreeSlot(slot! + 1);
       const listing = listingOf(BigInt(slot!));
       const offer = bestOfferOf(BigInt(slot!));
-      const offerLine = offer ? ` Best offer: <strong>${moneyText(offer.price)}</strong> from ${offer.maker.toLowerCase() === S.account?.toLowerCase() ? "you" : addr(offer.maker)}.` : "";
+      const offerLine = offer ? ` Best offer: <strong>${moneyText(offer.price, "WETH")}</strong> from ${isMe(offer.maker) ? "you" : addrWithName(offer.maker)}.` : "";
       stake = me
         ? (() => {
             const w = myWindows().find((x) => g >= x.first && g <= x.last);
@@ -1274,20 +1486,20 @@ function renderPick() {
             return `<span class="stake-len">Yours</span><span class="stake-sub">${many} window is ${f.duration(w?.len ?? 0)}: you win if 200M lands ${windowText(w?.from ?? from, w?.to ?? to)}.${listed}${offerLine}</span>`;
           })()
         : listing
-          ? `<span class="stake-len sale">For sale</span><span class="stake-sub">${addr(owner)} sells it for <strong>${moneyText(listing.price)}</strong>. Its window: ${len}, ${windowText(from, to)}.${offerLine}</span>`
-          : `<span class="stake-len taken">Taken</span><span class="stake-sub">${addr(owner)} owns it, with a ${len} window.${offerLine} <button type="button" class="text" data-act="slot:${next}">Take ${f.clock(slotTime(next))} instead</button></span>`;
+          ? `<span class="stake-len sale">For sale</span><span class="stake-sub">${addrWithName(owner)} sells it for <strong>${moneyText(listing.price)}</strong>. Its window: ${len}, ${windowText(from, to)}.${offerLine}</span>`
+          : `<span class="stake-len taken">Taken</span><span class="stake-sub">${addrWithName(owner)} owns it, with a ${len} window.${offerLine} <button type="button" class="text" data-act="slot:${next}">Take ${f.clock(slotTime(next))} instead</button></span>`;
     } else if (S.cart.length) {
       // A cart: what all your slots win together, and what this one adds.
       const n = S.cart.length;
       const inCart = S.cart.includes(slot!);
       const total = cartCoverage(null);
-      const prize = Number(live.pot) / 1e18 + n * priceAt(Date.now() / 1000);
+      const prize = Number(live.pot) / 1e18 + n * priceAt(nowS());
       const prizeText = S.usd === null ? `${prize.toLocaleString("en-US", { maximumFractionDigits: 4 })} ETH` : f.dollarsOf(prize, S.usd);
       const adds = inCart ? "This one is in your cart." : `This one would add <strong>${f.duration(cartCoverage(g) - total)}</strong> to that.`;
       const wins = n === 1 ? `Your slot wins <strong>${prizeText}</strong> if 200M lands in its window.` : `Your ${n} slots win <strong>${prizeText}</strong> if 200M lands in any of their windows.`;
       stake = `<span class="stake-len">${f.duration(total)}<span class="stake-unit">${n === 1 ? "window" : "of windows"}</span></span><span class="stake-sub">${wins} ${adds}</span>`;
     } else {
-      const prize = Number(live.pot) / 1e18 + priceAt(Date.now() / 1000); // your ticket joins the pot
+      const prize = Number(live.pot) / 1e18 + priceAt(nowS()); // your ticket joins the pot
       const prizeText = S.usd === null ? `${prize.toLocaleString("en-US", { maximumFractionDigits: 4 })} ETH` : f.dollarsOf(prize, S.usd);
       stake = `<span class="stake-len">${len}<span class="stake-unit">window</span></span><span class="stake-sub">You win <strong>${prizeText}</strong> if 200M lands ${windowText(from, to)}.</span>`;
     }
@@ -1331,11 +1543,18 @@ function renderPick() {
 /** Whether tickets can trade on a marketplace now. The pool's transfer rule: free before the result
  *  is known, frozen from the first proof (or the deadline) until finalization. After it only an
  *  unclaimed winner moves, and only by its owner's own hand, so no marketplace order fills. */
-function tradable(): boolean {
+function canMove(): boolean {
   const live = S.live;
   const st = S.statics;
   if (!live || !st || live.finalized) return false;
-  return live.crossingTime === 0n && now() < st.deadline;
+  return live.crossingTime === 0n && live.blockTime < st.deadline;
+}
+
+/** Whether this page offers trading: as long as the pool allows it, except once a 200M block is on
+ *  chain but not yet proven. Then the result is all but known and a sale is a trap for the buyer,
+ *  so trading pauses here (your own orders stay listed, to cancel). */
+function tradable(): boolean {
+  return canMove() && !crossedUnproven(S.live!, S.statics!);
 }
 
 /** The cheapest live listing of a ticket. */
@@ -1351,13 +1570,26 @@ function bestOfferOf(id: bigint): MarketOrder | undefined {
 const isMe = (a: string) => !!S.account && a.toLowerCase() === S.account.toLowerCase();
 
 /** "$16", or "0.01 ETH" without a dollar price. */
-function usdOrEth(wei: bigint): string {
-  return S.usd === null ? `${f.ethNum(wei)} ETH` : f.dollarsOf(Number(formatEther(wei)), S.usd);
+function usdOrEth(wei: bigint, unit = "ETH"): string {
+  return S.usd === null ? `${f.ethNum(wei)} ${unit}` : f.dollarsOf(Number(formatEther(wei)), S.usd);
+}
+
+/** Where money is involved, a name (.gwei / .wei / .eth) comes with the address, so a look-alike
+ *  name can't stand in for someone on its own. */
+function nameAndAddr(a: string): string {
+  const name = nameOf(a);
+  return name ? `${name} (${f.short(a)})` : f.short(a);
 }
 
 /** "0.01 ETH ($16)" */
-function moneyText(wei: bigint): string {
-  return `${f.ethNum(wei)} ETH${S.usd === null ? "" : ` (${f.dollarsOf(Number(formatEther(wei)), S.usd)})`}`;
+function moneyText(wei: bigint, unit = "ETH"): string {
+  return `${f.ethNum(wei)} ${unit}${S.usd === null ? "" : ` (${f.dollarsOf(Number(formatEther(wei)), S.usd)})`}`;
+}
+
+/** An address with its name, linked: where money is involved, the name never stands alone. */
+function addrWithName(a: string): string {
+  const label = f.esc(nameAndAddr(a));
+  return explorer ? `<a href="${explorer}/address/${a}" target="_blank" rel="noopener">${label}</a>` : label;
 }
 
 /** The buttons (and the price shown) for a slot someone owns. */
@@ -1367,15 +1599,15 @@ function trade(id: bigint, owner: Address): { buttons: string; price: string } {
   const offer = bestOfferOf(id);
   const price = listing ? `<span class="pay-eth">${f.ethNum(listing.price)}<span class="unit">ETH</span></span><span class="pay-usd">${S.usd === null ? "" : usdOrEth(listing.price)}</span>` : "";
   if (isMe(owner)) {
-    const accept = offer && !isMe(offer.maker) ? action(`accept:${offer.hash}`, `Accept ${usdOrEth(offer.price)}`, "Accepting…") : "";
+    const accept = offer && !isMe(offer.maker) ? action(`accept:${offer.hash}`, `Accept ${f.ethNum(offer.price)} WETH`, "Accepting…") : "";
     const sell = listing
-      ? `<button type="button" class="secondary" data-act="cancel:${listing.hash}">Cancel listing</button>`
+      ? action(`cancel:${listing.hash}`, "Cancel listing", "Cancelling…", "secondary")
       : `<button type="button" class="${accept || S.form === "sell" ? "secondary" : "primary"}" data-act="form:sell" aria-expanded="${S.form === "sell"}">${S.form === "sell" ? "Close" : "Sell"}</button>`;
     return { buttons: `${sell}${accept}`, price };
   }
-  const mine = S.market.find((o) => o.kind === "offer" && o.tokenId === id && isMe(o.maker));
+  const mine = S.myOrders.find((o) => o.kind === "offer" && o.tokenId === id);
   const offerBtn = mine
-    ? `<button type="button" class="secondary" data-act="cancel:${mine.hash}">Cancel offer</button>`
+    ? action(`cancel:${mine.hash}`, "Cancel offer", "Cancelling…", "secondary")
     : `<button type="button" class="${listing || S.form === "offer" ? "secondary" : "primary"}" data-act="form:offer" aria-expanded="${S.form === "offer"}">${S.form === "offer" ? "Close" : "Make offer"}</button>`;
   const buy = listing ? action(`fill:${listing.hash}`, "Buy", "Buying…") : "";
   return { buttons: `${offerBtn}${buy}`, price };
@@ -1387,7 +1619,7 @@ function tradeForm(): string {
   const sell = S.form === "sell";
   const hint = sell ? "No fees. Buyers pay in ETH, straight to you." : "Paid in WETH from your wallet, only if the owner accepts.";
   const btn = sell ? action("list", "List for sale", "Listing…") : action("offer", "Post offer", "Posting…");
-  return `<div class="trade-form"><label><input id="trade-amount" type="number" inputmode="decimal" min="0" step="0.0001" placeholder="0.01" aria-label="${sell ? "Price" : "Offer"} in ETH"><span class="unit">ETH</span><span id="trade-usd"></span></label>${btn}<p>${hint}</p></div>`;
+  return `<div class="trade-form"><label><input id="trade-amount" type="number" inputmode="decimal" min="0" step="0.0001" placeholder="0.01" value="${f.esc(S.tradeInput)}" aria-label="${sell ? "Price" : "Offer"} in ETH"><span class="unit">ETH</span><span id="trade-usd"></span></label>${btn}<p>${hint}</p></div>`;
 }
 
 function tradeAmount(): bigint | null {
@@ -1405,18 +1637,21 @@ function tradeAmount(): bigint | null {
  *  isn't needed returns null and is skipped. */
 async function runSteps(key: string, done: string, steps: { note: string; send: (account: Address) => Promise<Hash | null> }[]) {
   if (S.pending.has(key) || !S.account) return;
+  // Every step is for the account that started the flow. If the wallet switches accounts midway
+  // (wrap from one, approve and post from another), stop instead of carrying on as someone else.
+  const account = S.account;
   S.pending.add(key);
   S.errors.delete("trade");
   S.notes.delete("trade");
-  render();
   try {
+    render();
     for (let i = 0; i < steps.length; i++) {
       S.notes.set("trade", steps.length > 1 ? `${steps[i].note} (step ${i + 1} of ${steps.length})…` : `${steps[i].note}…`);
       render();
-      const hash = await steps[i].send(S.account!);
+      if (S.account?.toLowerCase() !== account.toLowerCase()) throw new Error("Your wallet switched accounts. Nothing more was sent; start again.");
+      const hash = await steps[i].send(account);
       if (!hash) continue;
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error("The transaction reverted.");
+      await confirmed(hash);
     }
     S.notes.set("trade", done);
     S.form = null;
@@ -1430,10 +1665,18 @@ async function runSteps(key: string, done: string, steps: { note: string; send: 
   }
 }
 
-/** Approves Seaport to move your tickets, if it can't yet. */
-async function approveSeaport(account: Address): Promise<Hash | null> {
+/** Approves Seaport to move your tickets, if it can't yet. Refuses if that would bring back old
+ *  listings of yours that only stopped because the approval was gone (except `cancelling`, which an
+ *  earlier step of the same flow cancels). */
+async function approveSeaport(account: Address, cancelling: Set<string> = new Set()): Promise<Hash | null> {
   const ok = await client.readContract({ address: POOL!, abi: poolAbi, functionName: "isApprovedForAll", args: [account, SEAPORT] });
   if (ok) return null;
+  const revived = S.myOrders.filter((o) => o.kind === "listing" && o.dormant === "Seaport not approved" && !cancelling.has(o.hash));
+  if (revived.length) {
+    throw new Error(
+      `Approving Seaport would bring back ${plural(revived.length, "old listing", "old listings")} of yours (${revived.map((o) => `${orderWhen(o)} for ${f.ethNum(o.price)} ETH`).join(", ")}). Cancel ${revived.length === 1 ? "it" : "them"} first, under “Your open orders”.`,
+    );
+  }
   const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "setApprovalForAll", args: [SEAPORT, true] });
   return walletClient(account).writeContract(request);
 }
@@ -1442,13 +1685,45 @@ async function chainNow(): Promise<bigint> {
   return (await client.getBlock()).timestamp;
 }
 
+/** A step that cancels some of your open orders on Seaport, in one transaction. */
+function cancelStep(orders: MarketOrder[], note: string) {
+  return {
+    note,
+    send: async (account: Address) => {
+      if (!orders.length) return null;
+      const counter = await client.readContract({ address: SEAPORT, abi: seaportAbi, functionName: "getCounter", args: [account] });
+      const { request } = await client.simulateContract({ account, address: SEAPORT, abi: seaportAbi, functionName: "cancel", args: [orders.map((o) => asComponents(o.params, counter))] });
+      return walletClient(account).writeContract(request);
+    },
+  };
+}
+
+/** Your open listings of a ticket, live or not. One you can't fill now (you sold the ticket, or
+ *  Seaport lost its approval) comes back the moment that changes, at its old price. */
+function myListingsOf(id: bigint): MarketOrder[] {
+  return S.myOrders.filter((o) => o.kind === "listing" && o.tokenId === id);
+}
+
+/** When an order's ticket is, for a person: "Feb 3, 2027, 04:05:11 UTC". */
+function orderWhen(o: MarketOrder): string {
+  const t = index?.tickets.get(o.tokenId);
+  return t ? guessLabel(t) : `slot ${o.tokenId.toLocaleString("en-US")}`;
+}
+
+const PAUSED = "Trading is paused here: a 200M block is on chain and the result is all but known. Cancel your open orders, under “Your open orders”.";
+
 async function listForSale() {
+  if (dialSettling()) return fail("trade", "Wait for the dial to stop, then list.");
+  if (!tradable()) return fail("trade", PAUSED);
   const slot = pickedSlot();
   const price = tradeAmount();
   if (slot === null) return;
+  if (!isMe(slotOwner(slot) ?? "")) return fail("trade", "Only the slot's owner can list it.");
   if (!price) return fail("trade", "Enter a price in ETH.");
+  const old = myListingsOf(BigInt(slot));
   await runSteps("list", `Listed for ${moneyText(price)}. Anyone can buy it now; cancel any time.`, [
-    { note: "Letting Seaport move your ticket when it sells", send: approveSeaport },
+    ...(old.length ? [cancelStep(old, "Cancelling your old listing of this slot")] : []),
+    { note: "Letting Seaport move your ticket when it sells", send: (a: Address) => approveSeaport(a, new Set(old.map((o) => o.hash))) },
     {
       note: "Posting the listing",
       send: async (account) => {
@@ -1461,20 +1736,33 @@ async function listForSale() {
 }
 
 async function makeOffer() {
+  if (dialSettling()) return fail("trade", "Wait for the dial to stop, then make your offer.");
+  if (!tradable()) return fail("trade", PAUSED);
   const slot = pickedSlot();
   const amount = tradeAmount();
   if (slot === null) return;
+  if (isMe(slotOwner(slot) ?? "")) return fail("trade", "That's your own slot.");
   if (!amount) return fail("trade", "Enter an amount in ETH.");
-  // WETH stays in your wallet; Seaport only takes it if the owner accepts. Every live offer of yours
+  // Adding WETH or allowance brings back any old offer of yours that stopped for lack of them.
+  const starved = S.myOrders.filter((o) => o.kind === "offer" && o.dormant === "not enough WETH");
+  if (starved.length) {
+    return fail(
+      "trade",
+      `${plural(starved.length, "older offer", "older offers")} of yours can't fill now for lack of WETH, and would come back with this one (${starved.map((o) => `${f.ethNum(o.price)} WETH for ${orderWhen(o)}`).join(", ")}). Cancel ${starved.length === 1 ? "it" : "them"} first, under “Your open orders”.`,
+    );
+  }
+  // WETH stays in your wallet; Seaport only takes it if the owner accepts. Every open offer of yours
   // needs its amount within the allowance.
-  const committed = S.market.filter((o) => o.kind === "offer" && isMe(o.maker)).reduce((n, o) => n + o.price, 0n);
+  const committed = S.myOrders.filter((o) => o.kind === "offer").reduce((n, o) => n + o.price, 0n);
   await runSteps("offer", `Offer of ${moneyText(amount)} posted. The owner can accept it; cancel any time.`, [
     {
-      note: "Wrapping ETH into WETH",
+      // Seaport reserves nothing: each open offer needs its WETH in the wallet, or the first one
+      // accepted starves the rest. So this tops up to all of them.
+      note: committed ? "Wrapping ETH into WETH, enough for all your open offers" : "Wrapping ETH into WETH",
       send: async (account) => {
         const have = await client.readContract({ address: WETH, abi: wethAbi, functionName: "balanceOf", args: [account] });
-        if (have >= amount) return null;
-        const { request } = await client.simulateContract({ account, address: WETH, abi: wethAbi, functionName: "deposit", value: amount - have });
+        if (have >= committed + amount) return null;
+        const { request } = await client.simulateContract({ account, address: WETH, abi: wethAbi, functionName: "deposit", value: committed + amount - have });
         return walletClient(account).writeContract(request);
       },
     },
@@ -1499,9 +1787,14 @@ async function makeOffer() {
 }
 
 async function fillListing(hash: string) {
+  if (!tradable()) return fail("trade", PAUSED);
   const o = S.market.find((x) => x.hash === hash);
   if (!o) return fail("trade", "That listing is gone.");
+  if (isMe(o.maker)) return fail("trade", "That's your own listing.");
+  // An old listing of yours for this same slot would come back the moment it's yours again.
+  const old = myListingsOf(o.tokenId);
   await runSteps(`fill:${hash}`, `Bought for ${moneyText(o.price)}. The slot is yours.`, [
+    ...(old.length ? [cancelStep(old, "Cancelling your old listing of this slot first (it would come back once the slot is yours)")] : []),
     {
       note: "Buying",
       send: async (account) => {
@@ -1513,10 +1806,29 @@ async function fillListing(hash: string) {
 }
 
 async function acceptOffer(hash: string) {
+  if (!tradable()) return fail("trade", PAUSED);
   const o = S.market.find((x) => x.hash === hash);
   if (!o) return fail("trade", "That offer is gone.");
-  await runSteps(`accept:${hash}`, `Sold for ${moneyText(o.price)}, paid in WETH.`, [
-    { note: "Letting Seaport move your ticket", send: approveSeaport },
+  // Your listings of this slot would outlive the sale, and come back if the slot ever came back.
+  const old = myListingsOf(o.tokenId);
+  await runSteps(`accept:${hash}`, `Sold for ${moneyText(o.price, "WETH")}.`, [
+    {
+      // Before any transaction: a stale offer would waste them.
+      note: "Checking the offer",
+      send: async (account) => {
+        const [holder, movable, t] = await Promise.all([
+          client.readContract({ address: POOL!, abi: poolAbi, functionName: "ownerOf", args: [o.tokenId] }),
+          client.readContract({ address: POOL!, abi: poolAbi, functionName: "transferable", args: [o.tokenId] }),
+          chainNow(),
+        ]);
+        if (holder.toLowerCase() !== account.toLowerCase()) throw new Error("This slot isn't yours any more.");
+        if (!movable) throw new Error("Tickets can't change hands right now.");
+        if (!(await stillFillable(client, o, t))) throw new Error("That offer can't be accepted any more (cancelled, filled, or the bidder no longer has the WETH).");
+        return null;
+      },
+    },
+    ...(old.length ? [cancelStep(old, "Cancelling your listing of this slot")] : []),
+    { note: "Letting Seaport move your ticket", send: (a: Address) => approveSeaport(a, new Set(old.map((x) => x.hash))) },
     {
       note: "Accepting the offer",
       send: async (account) => {
@@ -1528,18 +1840,19 @@ async function acceptOffer(hash: string) {
 }
 
 async function cancelOrder(hash: string) {
-  const o = S.market.find((x) => x.hash === hash);
+  const o = S.myOrders.find((x) => x.hash === hash) ?? S.market.find((x) => x.hash === hash && isMe(x.maker));
   if (!o) return fail("trade", "That order is already gone.");
   await runSteps(`cancel:${hash}`, o.kind === "listing" ? "Listing cancelled." : "Offer cancelled.", [
-    {
-      note: o.kind === "listing" ? "Cancelling the listing" : "Cancelling the offer",
-      send: async (account) => {
-        const counter = await client.readContract({ address: SEAPORT, abi: seaportAbi, functionName: "getCounter", args: [account] });
-        const { request } = await client.simulateContract({ account, address: SEAPORT, abi: seaportAbi, functionName: "cancel", args: [[asComponents(o.params, counter)]] });
-        return walletClient(account).writeContract(request);
-      },
-    },
+    cancelStep([o], o.kind === "listing" ? "Cancelling the listing" : "Cancelling the offer"),
   ]);
+}
+
+/** Every open order of yours on our tickets, in one transaction (only these: not your other Seaport
+ *  orders, which a counter bump would also kill). */
+async function cancelAll() {
+  const orders = [...S.myOrders];
+  if (!orders.length) return;
+  await runSteps("cancel-all", `${plural(orders.length, "order", "orders")} cancelled.`, [cancelStep(orders, `Cancelling ${plural(orders.length, "order", "orders")}`)]);
 }
 
 /** A toast when someone lists a slot or makes an offer while you're here. */
@@ -1548,9 +1861,10 @@ function announceOrders() {
   if (S.seenOrders) {
     const fresh = S.market.filter((o) => !S.seenOrders!.has(o.hash) && !isMe(o.maker));
     const o = fresh.at(-1);
-    if (o) {
-      const when = guessLabel({ guess: BigInt(slotTime(Number(o.tokenId))) } as Ticket);
-      toast(o.kind === "listing" ? `For sale: <strong>${when}</strong> for ${usdOrEth(o.price)}` : `Offer: ${usdOrEth(o.price)} for <strong>${when}</strong>`, `tune:${slotTime(Number(o.tokenId))}`);
+    const t = o && index?.tickets.get(o.tokenId);
+    if (o && t) {
+      const when = guessLabel(t);
+      toast(o.kind === "listing" ? `For sale: <strong>${when}</strong> for ${usdOrEth(o.price)}` : `Offer: ${usdOrEth(o.price, "WETH")} for <strong>${when}</strong>`, `tune:${t.guess}`);
     }
   }
   S.seenOrders = keys;
@@ -1561,16 +1875,19 @@ function marketStub(o: MarketOrder): string {
   const g = slotTime(Number(o.tokenId));
   const { from, to } = stretchFor(g, stakes());
   const end = Number(S.statics!.deadline);
-  const len = to === null ? `${f.duration(end - (from ?? Date.now() / 1000))}+` : f.duration(to - (from ?? Date.now() / 1000));
+  const a = Math.max(from ?? nowS(), nowS());
+  const len = to === null ? `${f.duration(end - a)}+` : f.duration(to - a);
   const date = new Date(g * 1000);
   const sale = o.kind === "listing";
   const owner = slotOwner(Number(o.tokenId));
   let btn = "";
-  if (isMe(o.maker)) btn = `<button type="button" class="secondary" data-act="cancel:${o.hash}">Cancel</button>`;
+  if (isMe(o.maker)) btn = action(`cancel:${o.hash}`, "Cancel", "Cancelling…", "secondary");
   else if (sale) btn = action(`fill:${o.hash}`, "Buy", "Buying…");
   else if (owner && isMe(owner)) btn = action(`accept:${o.hash}`, "Accept", "Accepting…");
-  const who = isMe(o.maker) ? "you" : nameOf(o.maker) ?? f.short(o.maker);
-  const sticker = `<span class="tk-sticker${sale ? "" : " offer"}"><span><small>${sale ? "FOR SALE" : "OFFER"}</small>${usdOrEth(o.price)}</span></span>`;
+  const who = isMe(o.maker) ? "you" : nameAndAddr(o.maker);
+  // The amount itself, in the currency that moves (ETH for a listing, WETH for an offer).
+  const usd = S.usd === null ? "" : ` title="${f.dollarsOf(Number(formatEther(o.price)), S.usd)}"`;
+  const sticker = `<span class="tk-sticker${sale ? "" : " offer"}"${usd}><span><small>${sale ? "FOR SALE" : "OFFER"}</small>${f.ethNum(o.price)} ${sale ? "ETH" : "WETH"}</span></span>`;
   return `<div class="tk-wrap">${sticker}<article class="tk ${sale ? "sale" : "want"}">
       <button type="button" class="tk-face" data-act="tune:${g}" aria-label="Show ${f.esc(f.utc(g))} on the dial">
         <span class="tk-head"><span>${sale ? "For sale by" : "Wanted by"} ${f.esc(who)}</span></span>
@@ -1585,7 +1902,7 @@ function marketStub(o: MarketOrder): string {
  *  (price on it), every offer a blue one hanging below. Tap a flag to see that slot on the dial. */
 function marketBoard(listings: MarketOrder[], offers: MarketOrder[]): string {
   const W = Math.max(300, $("market").clientWidth || 900);
-  const t0 = Date.now() / 1000;
+  const t0 = nowS();
   const t1 = Number(S.statics!.deadline);
   const pad = 30;
   const x = (t: number) => pad + ((t - t0) / (t1 - t0)) * (W - 2 * pad);
@@ -1647,22 +1964,54 @@ function marketBoard(listings: MarketOrder[], offers: MarketOrder[]): string {
   </svg>`;
 }
 
+const DORMANT_WHY: Record<NonNullable<MyOrder["dormant"]>, string> = {
+  "not yet started": "starts later",
+  "trading paused": "trading is paused here, but it can still be filled on Seaport",
+  "not your ticket now": "you no longer own this slot; it comes back if you get the slot back",
+  "Seaport not approved": "Seaport isn't approved; it comes back if you approve it again",
+  "not enough WETH": "not enough WETH; it comes back if you add WETH",
+  "your own ticket": "you own this slot now; it comes back if you sell it",
+  "no such ticket": "nobody owns this slot yet",
+};
+
+/** Your open orders, fillable now or not: an order that can't fill today is still valid on Seaport
+ *  and comes back when its reason goes away, so each one gets a Cancel. */
+function myOrdersBlock(): string {
+  const list = S.myOrders;
+  if (!list.length) return "";
+  const rows = list
+    .map((o) => {
+      const what = o.kind === "listing" ? `Selling ${f.esc(orderWhen(o))} for <strong>${f.ethNum(o.price)} ETH</strong>` : `Offering <strong>${f.ethNum(o.price)} WETH</strong> for ${f.esc(orderWhen(o))}`;
+      const state = o.dormant ? `<span class="my-order-why">Can't fill now: ${DORMANT_WHY[o.dormant]}.</span>` : `<span class="my-order-why">Live.</span>`;
+      return `<li><span>${what}. ${state}</span>${action(`cancel:${o.hash}`, "Cancel", "Cancelling…", "secondary")}</li>`;
+    })
+    .join("");
+  const all = list.length > 1 ? `<div class="actions">${action("cancel-all", `Cancel all ${list.length}`, "Cancelling…", "secondary")}</div>` : "";
+  return `<h3>Your open orders <span class="count">${list.length}</span></h3><ul class="my-orders">${rows}</ul>${all}`;
+}
+
 /** The market: a price board over the season, then the slots for sale and the open offers as cards. */
 function renderMarket() {
   const el = $("market");
-  const listings = S.market.filter((o) => o.kind === "listing" && o.tokenId < 1n << 64n);
-  const offers = S.market.filter((o) => o.kind === "offer" && o.tokenId < 1n << 64n);
-  el.hidden = !listings.length && !offers.length;
+  const paused = canMove() && !tradable();
+  const listings = paused ? [] : S.market.filter((o) => o.kind === "listing");
+  const offers = paused ? [] : S.market.filter((o) => o.kind === "offer");
+  el.hidden = !listings.length && !offers.length && !S.myOrders.length;
   if (el.hidden) return;
   const byTime = [...listings].sort((a, b) => (a.tokenId < b.tokenId ? -1 : 1));
   const top = [...offers].sort((a, b) => (a.price > b.price ? -1 : 1));
   const cheapest = listings.length ? listings.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   const best = offers.length ? top[0] : null;
-  const summary = [cheapest ? `from ${usdOrEth(cheapest.price)}` : "", best ? `best offer ${usdOrEth(best.price)}` : ""].filter(Boolean).join(", ");
+  const summary = [cheapest ? `from ${usdOrEth(cheapest.price)}` : "", best ? `best offer ${usdOrEth(best.price, "WETH")}` : ""].filter(Boolean).join(", ");
+  const head = paused
+    ? `<p class="error">${PAUSED.replace(", under “Your open orders”", " below: on Seaport they can still be filled until someone proves the block")}</p>`
+    : `<p>${summary ? `${summary}. ` : ""}Through Seaport, no fees.</p>`;
   setHTML(
     "market",
-    `<div class="tk-head-row"><h2>Market <span class="count">${listings.length + offers.length}</span></h2><p>${summary}. Through Seaport, no fees.</p></div>
-    ${marketBoard(listings, offers)}
+    `<div class="tk-head-row"><h2>Market <span class="count">${listings.length + offers.length}</span></h2>${head}</div>
+    ${feedback("trade")}
+    ${myOrdersBlock()}
+    ${listings.length || offers.length ? marketBoard(listings, offers) : ""}
     ${listings.length ? `<h3>For sale <span class="count">${listings.length}</span></h3><div class="tickets">${byTime.map(marketStub).join("")}</div>` : ""}
     ${offers.length ? `<h3>Offers <span class="count">${offers.length}</span></h3><div class="tickets">${top.map(marketStub).join("")}</div>` : ""}`,
   );
@@ -1677,7 +2026,7 @@ function cartCoverage(extra: number | null): number {
   const mine = new Set(S.cart.map(slotTime));
   if (extra !== null) mine.add(extra);
   const all = [...new Set([...stakes().map((s) => s.at), ...mine])].sort((a, b) => a - b);
-  const from = Date.now() / 1000;
+  const from = nowS();
   const to = Number(S.statics!.deadline);
   let sum = 0;
   all.forEach((t, i) => {
@@ -1716,7 +2065,7 @@ function pruneCart() {
   const me = S.account?.toLowerCase();
   const gone = S.cart.filter((s) => {
     const owner = slotOwner(s);
-    return (owner && owner.toLowerCase() !== me) || slotTime(s) < earliestGuess();
+    return (owner && owner.toLowerCase() !== me) || slotTime(s) < earliestGuess() || slotTime(s) >= Number(S.statics!.deadline);
   });
   const mineNow = S.cart.filter((s) => slotOwner(s)?.toLowerCase() === me && me);
   if (!gone.length && !mineNow.length) return;
@@ -1740,6 +2089,8 @@ function renderResolve() {
     if (c && provable) {
       parts.push(`<p>Block ${c.number} hit ${f.gas(st.threshold)} at ${f.utc(c.timestamp)}.</p>`);
       parts.push(`<div class="actions">${action("prove", "Prove it", "Proving…")}</div>${feedback("prove")}`);
+    } else if (S.notes.has("prove") || S.errors.has("prove")) {
+      parts.push(feedback("prove")); // the proof landed (or someone else's did first): still say so
     }
     // Tickets bought at or after the proven moment can't win: anyone voids them before finalizing.
     if (live.crossingTime !== 0n && S.late.length) {
@@ -1749,13 +2100,21 @@ function renderResolve() {
         parts.push(`<div class="actions">${action("void", "Clear them", "Clearing…")}</div>${feedback("void")}`);
       }
     }
+    if (live.crossingTime !== 0n && S.late.length && S.lateSlots.length < LATE_SLOTS_WORTH_CLEARING && (S.notes.has("void") || S.errors.has("void"))) {
+      parts.push(feedback("void")); // the last batch cleared: still say so
+    }
     const ready = live.crossingTime !== 0n ? t >= live.finalizeAt : t >= st.deadline + st.noProofDelay;
     if (ready) parts.push(`<div class="actions">${action("finalize", "Finalize", "Finalizing…")}</div>${feedback("finalize")}`);
   } else {
+    parts.push(feedback("finalize")); // the finalize that just landed, if it was yours
     // Winners were found on-chain when the pool finalized; each one claims from their ticket.
     if (live.winnerCount > 0n) {
       const off = live.bestDistance === 0n ? "on the exact block" : `${f.duration(live.bestDistance)} off`;
       parts.push(`<p>${plural(live.winnerCount, "winner", "winners")}, ${off}: ${money(live.payout || live.pot / live.winnerCount)} each.</p>`);
+    } else {
+      parts.push(`<p>Nobody won: no ticket was bought before the moment. The ticket money stays in the contract for good. Anyone who seeded the pot can take their seed back.</p>`);
+      if (S.seed > 0n) parts.push(`<div class="actions">${action("refund-seed", `Take back your ${f.eth(S.seed)} seed`, "Refunding…")}</div>`);
+      parts.push(feedback("refund-seed"));
     }
   }
   el.hidden = parts.length === 0;
@@ -1767,7 +2126,7 @@ let seenMine: Set<bigint> | null = null; // tickets already drawn, so only new o
 
 function ticketStrip(g: number, w: MyWindow | undefined, later: boolean): string {
   const st = S.statics!;
-  const t0 = Date.now() / 1000;
+  const t0 = nowS();
   const t1 = Number(st.deadline);
   const W = 300;
   const cap = 22; // the "not before" end
@@ -1842,7 +2201,10 @@ function renderMine() {
     const fresh = !reduce && seenMine !== null && deck.some((x) => !seenMine!.has(x.id));
 
     let foot: string;
-    if (finalized) {
+    const late = deck.length === 1 && S.late.includes(t.id);
+    if (late) {
+      foot = `<span>bought after the 200M block</span><span class="tk-badge">late: can't win</span>`;
+    } else if (finalized) {
       const dist = distance(t);
       const fl = S.flags.get(t.id);
       const flag = fl?.claimed ? `<span class="tk-badge">claimed</span>` : fl?.winner ? `<span class="tk-badge">winner</span>` : "";
@@ -1850,11 +2212,11 @@ function renderMine() {
       foot = `<span>off by <b>${dist === null ? "?" : f.duration(dist)}</b></span>${flag}${btns ? `<span class="tk-actions">${btns}</span>` : ""}${feedback(`claim:${t.id}`)}`;
     } else {
       const bid = deck.length === 1 ? bestOfferOf(t.id) : undefined;
-      const accept = bid && !isMe(bid.maker) ? action(`accept:${bid.hash}`, `Accept ${usdOrEth(bid.price)}`, "Accepting…") : "";
+      const accept = bid && !isMe(bid.maker) ? action(`accept:${bid.hash}`, `Accept ${f.ethNum(bid.price)} WETH`, "Accepting…") : "";
       foot = `<span class="tk-len"><small>window</small><b>${w ? f.duration(w.len) + (w.to === null ? "+" : "") : "?"}</b></span>${accept || barcode(t.id)}`;
     }
     const listed = deck.length === 1 ? listingOf(t.id) : undefined;
-    const sticker = listed ? `<span class="tk-sticker"><span><small>LISTED</small>${usdOrEth(listed.price)}</span></span>` : "";
+    const sticker = listed ? `<span class="tk-sticker"><span><small>LISTED</small>${f.ethNum(listed.price)} ETH</span></span>` : "";
     const headRight = listed ? "" : name;
     const stack = deck.length > 2 ? " deck deck-3" : deck.length > 1 ? " deck" : "";
     return `<div class="tk-wrap${stack}">${sticker}<article class="tk${fresh ? " fresh" : ""}${later ? " later" : ""}">
@@ -1870,7 +2232,7 @@ function renderMine() {
   seenMine = new Set(list.map((t) => t.id));
 
   const covered = ws.reduce((n, w) => n + w.len, 0);
-  const left = Math.max(1, deadline - Date.now() / 1000);
+  const left = Math.max(1, deadline - nowS());
   const pct = Math.round((covered / left) * 100);
   el.innerHTML = `<div class="tk-head-row"><h2>Your tickets <span class="count">${list.length}</span></h2><p>${f.duration(covered)} of windows, ${pct < 1 ? "under 1" : pct}% of what's left of the season</p></div><div class="tickets">${cards.join("")}</div>`;
 }
@@ -1889,7 +2251,7 @@ function renderBoard() {
     .map((t) => {
       const at = S.blockTimes.get(t.block);
       const you = me && t.owner.toLowerCase() === me;
-      return `<li class="${you ? "you" : ""}"><button type="button" class="g" data-act="tune:${t.guess}">${guessLabel(t)}</button><span class="o">${you ? "you" : addr(t.owner)}</span><span class="ago">${at ? f.ago(Date.now() / 1000 - at) : ""}</span></li>`;
+      return `<li class="${you ? "you" : ""}"><button type="button" class="g" data-act="tune:${t.guess}">${guessLabel(t)}</button><span class="o">${you ? "you" : addr(t.owner)}</span><span class="ago">${at ? f.ago(nowS() - at) : ""}</span></li>`;
     })
     .join("");
   feedEl.innerHTML = `<div class="guesses-head"><h2>Latest guesses</h2><button class="text" data-act="all">${S.showAll ? "Hide the full list" : `All ${all.length} guesses`}</button></div><ul class="feed">${feed}</ul>`;
@@ -1899,6 +2261,7 @@ function renderBoard() {
   const cm = chainMoment();
   const ref = cm ? BigInt(Math.round(cm.ts)) : null;
   const winners = new Set(live?.finalized ? closest().map((t) => t.id) : []);
+  const late = new Set(S.late);
   const sorted = [...all].sort((a, b) => (a.guess < b.guess ? -1 : a.guess > b.guess ? 1 : Number(a.id - b.id)));
   const rows: string[] = [];
   let markerDone = ref === null;
@@ -1907,7 +2270,8 @@ function renderBoard() {
     if (!markerDone && t.guess >= ref!) { rows.push(marker()); markerDone = true; }
     const d = ref === null ? "" : f.duration(t.guess > ref ? t.guess - ref : ref - t.guess);
     const you = me && t.owner.toLowerCase() === me;
-    rows.push(`<tr class="${you ? "you" : ""}"><td class="id">${ticketName(t)}</td><td>${guessLabel(t)}${winners.has(t.id) ? `<span class="flag">closest</span>` : ""}</td><td>${d}</td><td>${you ? "you" : addr(t.owner)}</td></tr>`);
+    const flag = winners.has(t.id) ? `<span class="flag">closest</span>` : late.has(t.id) ? `<span class="flag">late</span>` : "";
+    rows.push(`<tr class="${you ? "you" : ""}"><td class="id">${ticketName(t)}</td><td>${guessLabel(t)}${flag}</td><td>${d}</td><td>${you ? "you" : addr(t.owner)}</td></tr>`);
   }
   if (!markerDone) rows.push(marker());
   allEl.innerHTML = `<h2>All guesses <span class="count">${all.length}</span></h2><div class="scroll"><table><tbody>${rows.join("")}</tbody></table></div>`;
@@ -1919,20 +2283,16 @@ function renderFoot() {
   $("foot").innerHTML = `<p>Settled from block headers. No oracle, no admin, no fees. ${link} <button class="text" data-act="copy:${POOL}">${S.notes.get("copy") === POOL ? "copied" : "copy"}</button></p>`;
 }
 
+/** Draws the page. Each section on its own: one that fails (bad data from the chain, say) must not
+ *  take the rest down, nor leave a button stuck on its spinner. */
 function render() {
-  pruneCart();
-  renderWallet();
-  renderWalletModal();
-  renderHero();
-  renderStrip();
-  renderTally();
-  renderNews();
-  renderTuner();
-  renderResolve();
-  renderMine();
-  renderMarket();
-  renderBoard();
-  renderFoot();
+  for (const section of [pruneCart, renderWallet, renderWalletModal, renderHero, renderStrip, renderTally, renderNews, renderTuner, renderResolve, renderMine, renderMarket, renderBoard, renderFoot]) {
+    try {
+      section();
+    } catch (e) {
+      console.error(`${section.name}:`, e);
+    }
+  }
 }
 
 // ------------------------------------------------------------------ boot
@@ -1940,7 +2300,8 @@ function render() {
 // A cart in the link (#slots=a,b,c) comes back.
 {
   const m = /#slots=([\d,]+)/.exec(location.hash);
-  if (m) S.cart = [...new Set(m[1].split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b).slice(0, 100);
+  // Bounded, so a crafted link can't hold dates no clock can show; pruneCart drops the rest once the pool loads.
+  if (m) S.cart = [...new Set(m[1].split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 2 ** 32))].sort((a, b) => a - b).slice(0, 100);
 }
 const wheel = createWheel($("wheel"), { label: "Roll the slot, 12 seconds per notch", onTurn: (d) => tuner.step(d) });
 const tuner = createTuner({ season: $("season"), link: $("zoomlink") as unknown as SVGSVGElement, dial: $("dial") }, () => tunerModel, onTune);
@@ -1986,12 +2347,13 @@ $("ballot-time").addEventListener("input", () => {
 });
 $("ballot-slot").addEventListener("change", () => {
   const n = Number(($("ballot-slot") as HTMLInputElement).value);
-  if (Number.isInteger(n) && n > 0) tuner.set(slotTime(n), true);
+  if (Number.isInteger(n) && n > 0 && n < 2 ** 32) tuner.set(slotTime(n), true);
 });
 // The trade form shows the dollar value of what you type.
 document.addEventListener("input", (e) => {
   const el = e.target as HTMLInputElement;
   if (el.id !== "trade-amount") return;
+  S.tradeInput = el.value;
   const out = document.getElementById("trade-usd");
   const v = Number(el.value);
   if (out) out.textContent = S.usd !== null && v > 0 ? f.dollarsOf(v, S.usd) : "";
@@ -2014,6 +2376,21 @@ window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = window.setTimeout(() => fitStakes(true), 120);
 });
+/** The price beside the buy bar's button: what that button would pay. */
+function buyBarPrice(): string {
+  const live = S.live;
+  if (!live || S.pick === null) return "";
+  const n = S.cart.length;
+  const each = priceAt(nowS());
+  if (n) return S.usd === null ? `${(n * each).toPrecision(4)} ETH` : f.dollarsOf(n * each, S.usd);
+  const slot = pickedSlot();
+  if (slot !== null && slotOwner(slot)) {
+    const l = tradable() ? listingOf(BigInt(slot)) : undefined; // the market's Buy pays the listing price
+    return l ? `${f.ethNum(l.price)} ETH` : "";
+  }
+  return live.salesOpen ? meterUsd() || `${each.toPrecision(4)} ETH` : "";
+}
+
 // The price meters tick every second without re-rendering the page.
 function tickMeters() {
   if (!S.statics) return;
@@ -2021,17 +2398,19 @@ function tickMeters() {
   const u = meterUsd();
   for (const el of document.querySelectorAll<HTMLElement>("[data-meter]")) el.innerHTML = m;
   for (const el of document.querySelectorAll<HTMLElement>("[data-meter-usd]")) el.textContent = u;
+  const bb = document.getElementById("bb-price");
+  if (bb) bb.textContent = buyBarPrice();
   const n = S.cart.length;
   const total = document.getElementById("pay-total");
   if (total) {
-    const sum = n * priceAt(Date.now() / 1000);
+    const sum = n * priceAt(nowS());
     total.textContent = n ? `${S.usd === null ? `${sum.toPrecision(4)} ETH` : f.dollarsOf(sum, S.usd)} for ${plural(n, "slot", "slots")}` : "";
   }
   // The stakes line: the ticket in dollars (ETH ticking under it), and what one winning ticket pays.
   const tk = document.getElementById("s-ticket");
   if (tk && S.live) {
     $("s-ticket-eth").innerHTML = `${u ? `<span class="s-eth">${m} ETH</span>` : ""}${climbLine()}`;
-    const price = priceAt(Date.now() / 1000);
+    const price = priceAt(nowS());
     const pot = Number(S.live.pot) / 1e18;
     const mult = (pot + price) / price; // your own ticket joins the pot
     const multEl = $("s-mult");
@@ -2058,7 +2437,7 @@ function stacked(x: number, digits: number, prefix = ""): string {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const spin = () => {
     if (S.statics && !document.hidden) {
-      const eth = priceAt(Date.now() / 1000);
+      const eth = priceAt(nowS());
       for (const el of document.querySelectorAll<HTMLElement>("[data-live]")) {
         const usd = el.dataset.live === "usd" && S.usd !== null;
         el.innerHTML = usd ? stacked(eth * S.usd!, 2, "$") : `${stacked(eth, 6)}${el.dataset.live === "usd" ? `<span class="unit">ETH</span>` : ""}`;

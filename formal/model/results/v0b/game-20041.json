@@ -1,0 +1,132 @@
+{
+ "seed": 20041,
+ "mode": "free",
+ "base": "1796079056",
+ "deployAt": "1796079057",
+ "cfg": {
+  "start": "1796077204",
+  "basePrice": "65840962437914",
+  "doublingPeriod": "85177",
+  "priceFlatAt": "1796409731",
+  "genesis": "1773157363",
+  "slotSeconds": "5",
+  "minHorizon": "86400",
+  "deadline": "1796416910",
+  "threshold": "30914164",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30914164",
+  "startTime": "1796077204",
+  "deadline": "1796416910",
+  "minHorizon": "86400",
+  "doublingPeriod": "85177",
+  "basePrice": "65840962437914",
+  "capTime": "1796409731",
+  "genesisTime": "1773157363",
+  "slotSeconds": "5"
+ },
+ "steps": [
+  {
+   "t": "1796079067",
+   "a": {
+    "k": "plain",
+    "from": 2,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796079082",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "4603480",
+    "pay": "over",
+    "frac": 0.0006040677508097142
+   }
+  },
+  {
+   "t": "1796084148",
+   "a": {
+    "k": "setOp",
+    "from": 1,
+    "op": 3,
+    "on": true
+   }
+  },
+  {
+   "t": "1796084158",
+   "a": {
+    "k": "seed",
+    "from": 5,
+    "value": "6922440124165821"
+   }
+  },
+  {
+   "t": "1796084163",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 3,
+    "id": "4603480",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796088414",
+   "a": {
+    "k": "seed",
+    "from": 5,
+    "value": "1717119562997352"
+   }
+  },
+  {
+   "t": "1796088419",
+   "a": {
+    "k": "finalize",
+    "from": 0
+   }
+  },
+  {
+   "t": "1796093160",
+   "a": {
+    "k": "approve",
+    "from": 2,
+    "spender": 2,
+    "id": "4603480",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796094428",
+   "a": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "over",
+    "frac": 0.0008201353247966617
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20041,
+   "step": 9,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x9965507d1a55bcc2695c58ba16fb37d819b0a4dc; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "over",
+    "frac": 0.0008201353247966617
+   },
+   "t": "1796094428"
+  }
+ ]
+}

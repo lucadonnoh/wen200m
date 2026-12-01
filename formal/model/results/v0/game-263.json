@@ -1,0 +1,964 @@
+{
+ "seed": 263,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076690",
+  "basePrice": "113357220924309",
+  "doublingPeriod": "27403",
+  "priceFlatAt": "1796221024",
+  "genesis": "1726940466",
+  "slotSeconds": "12",
+  "minHorizon": "152936",
+  "deadline": "1796272418",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076690",
+  "deadline": "1796272418",
+  "minHorizon": "152936",
+  "doublingPeriod": "27403",
+  "basePrice": "113357220924309",
+  "capTime": "1796221024",
+  "genesisTime": "1726940466",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796232966",
+   "a": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 3,
+    "id": "7984221864910076",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796249958",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 1,
+    "id": "8136823650580486",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "force",
+    "from": 4,
+    "value": "1182141735704875",
+    "how": "setBalance"
+   }
+  },
+  {
+   "t": "1796448390",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "5805072",
+    "pay": "over",
+    "frac": 0.04089616401290894
+   }
+  },
+  {
+   "t": "1796448402",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 7,
+    "id": "6779990304462415",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796448414",
+   "a": {
+    "k": "buyMany",
+    "from": 1,
+    "slots": [
+     "5767170",
+     "5774373",
+     "5774373"
+    ],
+    "pay": "over",
+    "frac": 0.0005333268226347864
+   }
+  },
+  {
+   "t": "1796448450",
+   "a": {
+    "k": "setOp",
+    "from": 3,
+    "op": 6,
+    "on": true
+   }
+  },
+  {
+   "t": "1796448462",
+   "a": {
+    "k": "buyMany",
+    "from": 3,
+    "slots": [
+     "5774379",
+     "5805078",
+     "5767167"
+    ],
+    "pay": "exactMinus1",
+    "frac": 0.0007589845944419504
+   }
+  },
+  {
+   "t": "1796595078",
+   "a": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 4,
+    "to": 1,
+    "id": "8472651987612442",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796595090",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "5817297",
+    "pay": "over",
+    "frac": 0.19769686785696447
+   }
+  },
+  {
+   "t": "1796595126",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "5817301"
+    ],
+    "pay": "over",
+    "frac": 0.000641034748474136
+   }
+  },
+  {
+   "t": "1796595162",
+   "a": {
+    "k": "mine",
+    "n": 294,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796616174",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "5773137",
+    "pay": "over",
+    "frac": 0.4067641956422701
+   }
+  },
+  {
+   "t": "1796629650",
+   "a": {
+    "k": "mine",
+    "n": 5,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796629710",
+   "a": {
+    "k": "void",
+    "from": 0,
+    "ids": [
+     "4496269723766875",
+     "85330574036487",
+     "5553203519792590",
+     "18446744073709551616"
+    ]
+   }
+  },
+  {
+   "t": "1796639934",
+   "a": {
+    "k": "mine",
+    "n": 4,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796639994",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "5774046",
+    "pay": "over",
+    "frac": 0.0006980909493975342
+   }
+  },
+  {
+   "t": "1796657718",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "5774332",
+    "pay": "over",
+    "frac": 0.39285871013237533
+   }
+  },
+  {
+   "t": "1796657754",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "5822519",
+     "5822465",
+     "5774377",
+     "5774252"
+    ],
+    "pay": "over",
+    "frac": 0.4797758633427545
+   }
+  },
+  {
+   "t": "1796657766",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "5822520",
+     "5774247",
+     "5776199",
+     "5774373"
+    ],
+    "pay": "over",
+    "frac": 0.04052829380782694
+   }
+  },
+  {
+   "t": "1796657790",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 1,
+    "id": "4238210612020539",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796657826",
+   "a": {
+    "k": "setOp",
+    "from": 1,
+    "op": 2,
+    "on": true
+   }
+  },
+  {
+   "t": "1796657838",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "5822526",
+     "5822526"
+    ],
+    "pay": "over",
+    "frac": 0.0007176569391265512
+   }
+  },
+  {
+   "t": "1796661630",
+   "a": {
+    "k": "buyMany",
+    "from": 1,
+    "slots": [
+     "5777663",
+     "5822842",
+     "5774375",
+     "5777663",
+     "5776904"
+    ],
+    "pay": "over",
+    "frac": 0.0009227255704570562
+   }
+  },
+  {
+   "t": "1796661654",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "5777662",
+    "pay": "over",
+    "frac": 0.00029809234181791546
+   }
+  },
+  {
+   "t": "1796661678",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "5774379",
+    "pay": "over",
+    "frac": 0.26789703719953445
+   }
+  },
+  {
+   "t": "1796661690",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "5767167",
+    "pay": "over",
+    "frac": 0.1165801196981445
+   }
+  },
+  {
+   "t": "1796661714",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "5774378",
+    "pay": "exact",
+    "frac": 0.009874005677945911
+   }
+  },
+  {
+   "t": "1796661738",
+   "a": {
+    "k": "setOp",
+    "from": 2,
+    "op": 6,
+    "on": true
+   }
+  },
+  {
+   "t": "1796661750",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "5774148",
+    "pay": "over",
+    "frac": 0.00042557107384689157
+   }
+  },
+  {
+   "t": "1796661774",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "5822854",
+    "pay": "over",
+    "frac": 0.2645682096405178
+   }
+  },
+  {
+   "t": "1796818638",
+   "a": {
+    "k": "buyLater",
+    "from": 1,
+    "pay": "over",
+    "frac": 0.2842844239127114
+   }
+  },
+  {
+   "t": "1796818674",
+   "a": {
+    "k": "mine",
+    "n": 8190,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796917002",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "5773042",
+    "pay": "over",
+    "frac": 0.43055078386498985
+   }
+  },
+  {
+   "t": "1796917014",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "5843966",
+     "5774404"
+    ],
+    "pay": "fresh",
+    "frac": 0.10203127003444731
+   }
+  },
+  {
+   "t": "1796923926",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "5844481",
+    "pay": "under",
+    "frac": 0.5698558499261961
+   }
+  },
+  {
+   "t": "1796923938",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 1,
+    "id": "2801504415728214",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796923962",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "5774307",
+    "pay": "over",
+    "frac": 0.3571106546947956
+   }
+  },
+  {
+   "t": "1796944230",
+   "a": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 4,
+    "id": "8300623345074002",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796954082",
+   "a": {
+    "k": "setOp",
+    "from": 4,
+    "op": 6,
+    "on": true
+   }
+  },
+  {
+   "t": "1796954118",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "5776498",
+    "pay": "over",
+    "frac": 0.21002333773469925
+   }
+  },
+  {
+   "t": "1796954130",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "5847038",
+    "pay": "over",
+    "frac": 0.00029308835866302256
+   }
+  },
+  {
+   "t": "1796954166",
+   "a": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 3,
+    "to": 2,
+    "id": "228717886830952",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797069246",
+   "a": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 6,
+    "id": "752662353563889",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797315894",
+   "a": {
+    "k": "approve",
+    "from": 2,
+    "spender": 5,
+    "id": "1608380101464009",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797394230",
+   "a": {
+    "k": "buyMany",
+    "from": 3,
+    "slots": [
+     "5883893",
+     "5777662",
+     "5773852",
+     "5778419",
+     "5883892",
+     "5883892"
+    ],
+    "pay": "over",
+    "frac": 0.0004948977248966694
+   }
+  },
+  {
+   "t": "1797410298",
+   "a": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "over",
+    "frac": 0.12728755710816383
+   }
+  },
+  {
+   "t": "1797410322",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "5774380",
+    "pay": "over",
+    "frac": 0.0008675472124703229
+   }
+  },
+  {
+   "t": "1797413946",
+   "a": {
+    "k": "transfer",
+    "from": 7,
+    "owner": 1,
+    "to": 2,
+    "id": "7993057412423744",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797413958",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "5774534",
+     "5774410",
+     "5885439"
+    ],
+    "pay": "over",
+    "frac": 0.04211033775175363
+   }
+  },
+  {
+   "t": "1797657342",
+   "a": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 1,
+    "id": "4389025853976025",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797657354",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "5777662",
+    "pay": "over",
+    "frac": 0.3972650683641657
+   }
+  },
+  {
+   "t": "1797657366",
+   "a": {
+    "k": "buyMany",
+    "from": 3,
+    "slots": [
+     "<empty>"
+    ],
+    "pay": "over",
+    "frac": 0.0008217407880108803
+   }
+  },
+  {
+   "t": "1797657378",
+   "a": {
+    "k": "setOp",
+    "from": 2,
+    "op": 5,
+    "on": true
+   }
+  },
+  {
+   "t": "1797658518",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "5905916",
+    "pay": "over",
+    "frac": 0.23403734002897889
+   }
+  },
+  {
+   "t": "1797658542",
+   "a": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "over",
+    "frac": 0.3418618623323962
+   }
+  },
+  {
+   "t": "1797658578",
+   "a": {
+    "k": "buyLater",
+    "from": 1,
+    "pay": "over",
+    "frac": 0.12739244603256136
+   }
+  },
+  {
+   "t": "1797668934",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "5774389",
+    "pay": "over",
+    "frac": 0.4168042772140577
+   }
+  },
+  {
+   "t": "1797668946",
+   "a": {
+    "k": "buyLater",
+    "from": 3,
+    "pay": "over",
+    "frac": 0.0006918613231498748
+   }
+  },
+  {
+   "t": "1797668970",
+   "a": {
+    "k": "buyMany",
+    "from": 2,
+    "slots": [
+     "5774373",
+     "5906690",
+     "5774298"
+    ],
+    "pay": "over",
+    "frac": 0.0008519258101694286
+   }
+  },
+  {
+   "t": "1797673818",
+   "a": {
+    "k": "setOp",
+    "from": 5,
+    "op": 4,
+    "on": true
+   }
+  },
+  {
+   "t": "1797817242",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "5774547",
+    "pay": "over",
+    "frac": 0.3797600063186362
+   }
+  },
+  {
+   "t": "1797922002",
+   "a": {
+    "k": "finalize",
+    "from": 0
+   }
+  },
+  {
+   "t": "1797922038",
+   "a": {
+    "k": "claim",
+    "from": 6,
+    "id": "2488263718105973",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1797922062",
+   "a": {
+    "k": "force",
+    "from": 2,
+    "value": "6326390824985086",
+    "how": "selfdestruct"
+   }
+  },
+  {
+   "t": "1798169514",
+   "a": {
+    "k": "claim",
+    "from": 3,
+    "id": "4403006669665329",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1798169526",
+   "a": {
+    "k": "claim",
+    "from": 3,
+    "id": "8199271097274761",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1798190994",
+   "a": {
+    "k": "plain",
+    "from": 2,
+    "value": "3035633373433574"
+   }
+  },
+  {
+   "t": "1798192782",
+   "a": {
+    "k": "claim",
+    "from": 7,
+    "id": "6342205139563066",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1798194894",
+   "a": {
+    "k": "claim",
+    "from": 6,
+    "id": "2501800953973794",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1798194906",
+   "a": {
+    "k": "claim",
+    "from": 2,
+    "id": "561924737813594",
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 263,
+   "step": 1,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 3,
+    "id": "7984221864910076",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796232966"
+  },
+  {
+   "seed": 263,
+   "step": 2,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 1,
+    "id": "8136823650580486",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1796249958"
+  },
+  {
+   "seed": 263,
+   "step": 5,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 7,
+    "id": "6779990304462415",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796448402"
+  },
+  {
+   "seed": 263,
+   "step": 9,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 4,
+    "to": 1,
+    "id": "8472651987612442",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796595078"
+  },
+  {
+   "seed": 263,
+   "step": 21,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 1,
+    "id": "4238210612020539",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796657790"
+  },
+  {
+   "seed": 263,
+   "step": 37,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 1,
+    "id": "2801504415728214",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1796923938"
+  },
+  {
+   "seed": 263,
+   "step": 39,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 4,
+    "id": "8300623345074002",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796944230"
+  },
+  {
+   "seed": 263,
+   "step": 43,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 3,
+    "to": 2,
+    "id": "228717886830952",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796954166"
+  },
+  {
+   "seed": 263,
+   "step": 44,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 2,
+    "owner": 2,
+    "to": 6,
+    "id": "752662353563889",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1797069246"
+  },
+  {
+   "seed": 263,
+   "step": 49,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 7,
+    "owner": 1,
+    "to": 2,
+    "id": "7993057412423744",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1797413946"
+  },
+  {
+   "seed": 263,
+   "step": 51,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 1,
+    "id": "4389025853976025",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1797657342"
+  }
+ ]
+}

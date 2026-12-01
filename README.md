@@ -13,24 +13,26 @@ that the contract checks against Ethereum's own block hashes.
 |---|---|
 | Ticket | one **beacon slot**, which is one exact block time (mainnet: every 12s). The ERC-721 token id *is* the slot number, and each slot can be bought only once: if yours gets hot, people have to buy it from you |
 | Price | `0.0005 ETH` at launch. It doubles every 7 days, rising a little every block, until **Jan 30, 2027**, then stays flat (about `0.19 ETH`, 380x, if launched Dec 1). Send a bit more than `price()`, and the excess is refunded |
-| Guess range | slots at least **7 days after you buy** and before the deadline (**Aug 31, 2027** 00:00 UTC) |
-| "Not before Aug 31" ticket | the one shared option (`buyLater`, token ids from `LATER_BASE` = 2^64). Its guess is the deadline, so it wins if 200M isn't reached before Aug 31, 2027, or if it's simply the closest guess. Every holder wins together and splits the pot |
+| Guess range | slots at least **7 days after you buy** and before the deadline (**Aug 31, 2027** 00:00 UTC). Sales open at deploy (`startTime`) and close at the first proof, or 7 days before the deadline (a buy at exactly `deadline − 7 days` still goes through) |
+| "Not before Aug 31" ticket | the one shared option (`buyLater`, token ids `LATER_BASE + 1`, `+ 2`, … in purchase order; `LATER_BASE` = 2^64). Its guess is the deadline, so it wins if 200M isn't reached before Aug 31, 2027, or if it's simply the closest guess. Every holder wins together and splits the pot |
 | The moment | timestamp of the first block with `gasLimit >= 200,000,000`, capped at the deadline |
-| Winner | the slot closest to the moment, either side. A tie only happens with two slots equally far away, one on each side; they split the pot |
+| Winner | the ticket closest to the moment, either side, among those bought before it. Equally close tickets all win and split the pot. On mainnet a tie can only be two slots, one on each side: block times sit on the 12s slot grid and the deadline doesn't, so a slot can't be exactly as far as the "not before" tickets |
 | Jackpot | anyone can `seed()` extra ETH. It is refunded (`refundSeed(to)`, to any address the seeder names) only if no ticket can win: none were sold, or every one was bought late |
 
 ## Lifecycle
 
-1. **Open.** `buy(slot)` / `buyMany(slots)` / `buyLater()`. `buyMany` skips (and refunds) slots
-   someone already owns, so one front-run slot can't sink a batch; any other bad slot reverts it.
+1. **Open.** `buy(slot)` / `buyMany(slots)` / `buyLater()`. `buyMany` takes `price() × slots.length`
+   up front and skips (and refunds) slots someone already owns, so one front-run slot can't sink a
+   batch; any other bad slot reverts it, and so does a batch that ends up buying nothing.
    `isTaken(slot)` and `slotTime(slot)` help front ends.
 2. **Crossing.** Anyone calls `proveCrossing(rlpHeader)` with a qualifying header from before the
    deadline, or `proveCrossingNow()` inside a block whose own gas limit qualifies (no header needed,
    so it works in the crossing block itself and whatever the header format). Sales stop, and tickets
    stop moving until finalization. Until someone finalizes (allowed 24h after the first proof), anyone
-   can submit an **earlier** qualifying header, and the earliest one is used. Tickets bought at or
-   after the proven block were bought when the moment was already on chain (`isLate`): they can't
-   win, and their money stays in the pot.
+   can submit an **earlier** qualifying header (earlier by timestamp), and the earliest one is used.
+   Blocks from before the pool's `startTime` don't count. Tickets bought at or after the proven
+   block's timestamp were bought when the moment was already on chain (`isLate`): they can't win, and
+   their money stays in the pot.
 3. **Finalize.** After that 24h, anyone calls `finalize()`. If no crossing is proven, it finalizes at
    deadline + 30h (`NO_PROOF_DELAY`), and the deadline counts as the moment. That's past the ~27.3h
    history window, and from then on the pool refuses a *first* proof (an earlier block can still
@@ -41,10 +43,12 @@ that the contract checks against Ethereum's own block hashes.
    however far away it is. Late tickets are skipped: late slots can only sit after the moment, so the
    search steps past them on that side, and "not before" ids are issued in purchase order, so a
    binary search counts the ones bought in time. The winners are that slot (or two equally close
-   ones), or every "not before" ticket bought in time if they're closer. Nobody has to submit or void
-   anything, so no winner can be missed or raced. (`voidLate` takes late slots out of the search beforehand. It isn't cheaper overall; it keeps
-   `finalize()` under the per-transaction gas cap if someone piles up thousands of late slots right
-   after the moment and nothing bought in time is closer than the pile.)
+   ones), or every "not before" ticket bought in time if they're closer (all of them, if equally
+   close). Nobody has to submit or void anything, so no winner can be missed or raced. (`voidLate`
+   takes late slots out of the search beforehand, skipping "not before" tickets and slots already
+   cleared. It isn't cheaper overall; it keeps `finalize()` under the per-transaction gas cap if
+   someone piles up thousands of late slots right after the moment and nothing bought in time is
+   closer than the pile.)
 4. **Claim.** Each winning ticket's current owner calls `claim(tokenId)` for `pot / winners`, any
    time after finalizing. A ticket's metadata shows whether it won and whether it was claimed.
 
@@ -113,7 +117,7 @@ The frontend lives in [`frontend/`](frontend/README.md).
 - Slither reports no reentrancy, unchecked-call, arbitrary-send or access-control findings. What
   remains is expected: timestamp comparisons (the game is about time, and post-Merge timestamps are
   fixed by the slot clock) and the batch loop in `buyMany`.
-- Reviewed eight times by Claude Fable and twice by GPT-6.1 Sol (AI reviewers, Nov 2026), none
+- Reviewed nine times by Claude Fable and three times by GPT-6.1 Sol (AI reviewers, Nov 2026), none
   finding critical or high issues.
   The first review's two medium findings (winners had to be submitted inside a 3-day window, so
   co-winners could be left out and a far-off ticket could race the real winner) are fixed by the
@@ -168,7 +172,7 @@ The frontend lives in [`frontend/`](frontend/README.md).
   guess the moment closely. That is part of the game; the rising price makes those late tickets cost more.
 - ETH forced into the contract (e.g. `SELFDESTRUCT`) before the first claim goes to the winners;
   after the first claim it stays in the contract. Also stuck for good, with no admin to recover it:
-  ETH forced in when no tickets were ever sold, a winner's share that is never claimed, rounding
+  ETH forced in when no ticket can win (none sold, or all bought late), a winner's share that is never claimed, rounding
   dust (less than one wei per winner), and the money of late tickets when nobody can win.
 - A contract holding a losing ticket (an escrow, a vault) can't hand it back after finalization: the
   transfer rule blocks it. A contract holding an unclaimed winner can move it itself, but nobody it
@@ -179,8 +183,11 @@ The frontend lives in [`frontend/`](frontend/README.md).
   listing between the proof and finalization. Don't list tickets in escrow-type venues; the site
   never does. The same goes for pre-signed intents executed by a smart account (or an EIP-7702
   delegated account) that holds a ticket.
-- The constructor keeps configs sane: a minimum horizon of at least 24h, a deadline off the slot grid
-  (so a slot and the "not before" tickets can never tie), and at most 512 × 65,536 slots in the
+- The constructor keeps configs sane: no zero threshold, price, doubling period or slot length; a
+  cap date between the start and the deadline; a genesis no later than the start; a price curve that
+  stays in `expWad`'s range; a minimum horizon of at least 24h; a deadline off the slot grid (so, with
+  block times on the grid, a slot and the "not before" tickets can't tie); and a season touching at
+  most 512 groups of 65,536 slots in the
   season, which keeps the winner search itself (without late slots) around 1.3M gas at most. The
   deploy script also refuses to run once the chain's gas limit is within 1% of the threshold.
 

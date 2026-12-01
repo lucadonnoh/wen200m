@@ -9,7 +9,7 @@ import { type PublicClient, createPublicClient, http, keccak256 } from "viem";
 import { mainnet, sepolia } from "viem/chains";
 import { rawHeader } from "../src/chain";
 
-const MAINNET = process.env.MAINNET_RPC_URL ?? "https://eth.drpc.org";
+const MAINNET = process.env.MAINNET_RPC_URL ?? "https://ethereum-rpc.publicnode.com";
 const SEPOLIA = process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com";
 
 async function headers(client: PublicClient, label: string, numbers: bigint[]) {

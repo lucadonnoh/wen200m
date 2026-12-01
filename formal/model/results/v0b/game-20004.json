@@ -1,0 +1,380 @@
+{
+ "seed": 20004,
+ "mode": "free",
+ "base": "1796079056",
+ "deployAt": "1796079057",
+ "cfg": {
+  "start": "1796079057",
+  "basePrice": "510497029323869",
+  "doublingPeriod": "422941",
+  "priceFlatAt": "1796092366",
+  "genesis": "1680996730",
+  "slotSeconds": "12",
+  "minHorizon": "262155",
+  "deadline": "1796362915",
+  "threshold": "31209237",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31209237",
+  "startTime": "1796079057",
+  "deadline": "1796362915",
+  "minHorizon": "262155",
+  "doublingPeriod": "422941",
+  "basePrice": "510497029323869",
+  "capTime": "1796092366",
+  "genesisTime": "1680996730",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796079449",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 1,
+    "to": 3,
+    "id": "6454333932419733",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796092367",
+   "a": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 4,
+    "to": 5,
+    "id": "3097309862866738",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796092582",
+   "a": {
+    "k": "approve",
+    "from": 2,
+    "spender": 4,
+    "id": "2348282403791359",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796092765",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 7,
+    "id": "2810084054786376",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796093025",
+   "a": {
+    "k": "approve",
+    "from": 1,
+    "spender": 5,
+    "id": "6483363848297897",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796093242",
+   "a": {
+    "k": "mine",
+    "n": 8190,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796470915",
+   "a": {
+    "k": "force",
+    "from": 1,
+    "value": "372283963314645",
+    "how": "selfdestruct"
+   }
+  },
+  {
+   "t": "1796470927",
+   "a": {
+    "k": "force",
+    "from": 2,
+    "value": "5559504306664867",
+    "how": "selfdestruct"
+   }
+  },
+  {
+   "t": "1796473145",
+   "a": {
+    "k": "prove",
+    "from": 0,
+    "block": "5288",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796473169",
+   "a": {
+    "k": "prove",
+    "from": 2,
+    "block": "8215",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796473193",
+   "a": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 4,
+    "to": 1,
+    "id": "2596672775075059",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796484432",
+   "a": {
+    "k": "approve",
+    "from": 3,
+    "spender": 1,
+    "id": "4532866376386426",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796484456",
+   "a": {
+    "k": "claim",
+    "from": 2,
+    "id": "3929616493534013",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796484492",
+   "a": {
+    "k": "plain",
+    "from": 2,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796484516",
+   "a": {
+    "k": "approve",
+    "from": 6,
+    "spender": 3,
+    "id": "3442078708206947",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796484528",
+   "a": {
+    "k": "approve",
+    "from": 4,
+    "spender": 2,
+    "id": "4575601161803547",
+    "value": "0"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "31209237"
+   }
+  },
+  {
+   "t": "1796484564",
+   "a": {
+    "k": "prove",
+    "from": 0,
+    "block": "8220",
+    "tamper": "future"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "31209236"
+   }
+  },
+  {
+   "t": "1796490871",
+   "a": {
+    "k": "approve",
+    "from": 2,
+    "spender": 3,
+    "id": "6465879663359342",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796506213",
+   "a": {
+    "k": "prove",
+    "from": 5,
+    "block": "8223",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796523644",
+   "a": {
+    "k": "void",
+    "from": 0,
+    "ids": [
+     "5628725472855857",
+     "5011552562384270",
+     "18446744073709551621"
+    ]
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "31209237"
+   }
+  },
+  {
+   "t": "1796602814",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "1201465113157904"
+   }
+  },
+  {
+   "t": "1796606286",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "6746698768104833"
+   }
+  },
+  {
+   "t": "1796606322",
+   "a": {
+    "k": "proveNow",
+    "from": 5,
+    "raise": false
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "31209236"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "31793058"
+   }
+  },
+  {
+   "t": "1796606334",
+   "a": {
+    "k": "mine",
+    "n": 1,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796606346",
+   "a": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 1,
+    "to": 2,
+    "id": "7165032590423179",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796606358",
+   "a": {
+    "k": "prove",
+    "from": 5,
+    "block": "8224",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1796609518",
+   "a": {
+    "k": "claim",
+    "from": 7,
+    "id": "3064467794699438",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796617300",
+   "a": {
+    "k": "approve",
+    "from": 3,
+    "spender": 5,
+    "id": "176633164043947",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796617336",
+   "a": {
+    "k": "proveNow",
+    "from": 0,
+    "raise": false
+   }
+  },
+  {
+   "t": "1796617348",
+   "a": {
+    "k": "proveNow",
+    "from": 6,
+    "raise": false
+   }
+  },
+  {
+   "t": "1796632207",
+   "a": {
+    "k": "seed",
+    "from": 4,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20004,
+   "step": 36,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 4,
+    "value": "0"
+   },
+   "t": "1796632207"
+  }
+ ]
+}

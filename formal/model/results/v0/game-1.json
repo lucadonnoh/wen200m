@@ -1,0 +1,41 @@
+{
+ "seed": 1,
+ "mode": "free",
+ "cfg": {
+  "start": "1796085544",
+  "basePrice": "767875039681210",
+  "doublingPeriod": "11460",
+  "priceFlatAt": "1796108674",
+  "genesis": "1771403811",
+  "slotSeconds": "2",
+  "minHorizon": "207241",
+  "deadline": "1796569916",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796085544",
+  "deadline": "1796569916",
+  "minHorizon": "207241",
+  "doublingPeriod": "11460",
+  "basePrice": "767875039681210",
+  "capTime": "1796108674",
+  "genesisTime": "1771403811",
+  "slotSeconds": "2"
+ },
+ "steps": [],
+ "discrepancies": [
+  {
+   "seed": 1,
+   "step": 0,
+   "kind": "view:salesOpen",
+   "detail": "salesOpen: chain false vs model true"
+  }
+ ]
+}

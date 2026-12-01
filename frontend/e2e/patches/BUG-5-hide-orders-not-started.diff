@@ -1,0 +1,14 @@
+diff --color -ru --color=never a/frontend/src/seaport.ts b5/frontend/src/seaport.ts
+--- a/frontend/src/seaport.ts	2026-11-30 23:33:26
++++ b/frontend/src/seaport.ts	2026-11-30 23:34:41
+@@ -167,7 +167,9 @@
+    * finalization).
+    */
+   async check(now: bigint, owner: (id: bigint) => Address | null, tradable: () => boolean) {
+-    const orders = tradable() ? [...this.seen.values()].filter((o) => o.params.endTime > now) : [];
++    // Only orders that can be filled now: started (a far-future start would show a fake price that
++    // fails with InvalidTime on Buy / Accept) and not yet expired.
++    const orders = tradable() ? [...this.seen.values()].filter((o) => o.params.startTime <= now && o.params.endTime > now) : [];
+     if (!orders.length) return void (this.live = []);
+     const makers = [...new Set(orders.map((o) => o.maker))];
+     const status = await this.client.multicall({

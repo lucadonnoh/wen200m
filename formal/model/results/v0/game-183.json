@@ -1,0 +1,85 @@
+{
+ "seed": 183,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1795931989",
+  "basePrice": "904310072985722",
+  "doublingPeriod": "378830",
+  "priceFlatAt": "1796127782",
+  "genesis": "1719004880",
+  "slotSeconds": "12",
+  "minHorizon": "159475",
+  "deadline": "1796300325",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1795931989",
+  "deadline": "1796300325",
+  "minHorizon": "159475",
+  "doublingPeriod": "378830",
+  "basePrice": "904310072985722",
+  "capTime": "1796127782",
+  "genesisTime": "1719004880",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796095616",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "6433842",
+    "pay": "over",
+    "frac": 0.000006722667556256056
+   }
+  },
+  {
+   "t": "1796095628",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "6438219",
+    "pay": "over",
+    "frac": 0.3856530167319104
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30000001"
+   }
+  },
+  {
+   "t": "1796095652",
+   "a": {
+    "k": "buyLater",
+    "from": 4,
+    "pay": "over",
+    "frac": 0.00034397766513191166
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 183,
+   "step": 4,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x15d34aaf54267db7d7c367839aaf71a00a2c6a65; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 4,
+    "pay": "over",
+    "frac": 0.00034397766513191166
+   },
+   "t": "1796095652"
+  }
+ ]
+}

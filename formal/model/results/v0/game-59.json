@@ -1,0 +1,252 @@
+{
+ "seed": 59,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "696928959187322",
+  "doublingPeriod": "125901",
+  "priceFlatAt": "1796262154",
+  "genesis": "1691915132",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1796398437",
+  "threshold": "31600922",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31600922",
+  "startTime": "1796076686",
+  "deadline": "1796398437",
+  "minHorizon": "86400",
+  "doublingPeriod": "125901",
+  "basePrice": "696928959187322",
+  "capTime": "1796262154",
+  "genesisTime": "1691915132",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796076716",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "8695299",
+    "pay": "over",
+    "frac": 0.3920230128493383
+   }
+  },
+  {
+   "t": "1796262164",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "8695278",
+    "pay": "over",
+    "frac": 0.40539292256983367
+   }
+  },
+  {
+   "t": "1796410844",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "8695691",
+    "pay": "over",
+    "frac": 0.0006766608502473682
+   }
+  },
+  {
+   "t": "1796506436",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "8722943",
+    "pay": "over",
+    "frac": 0.12756182077976316
+   }
+  },
+  {
+   "t": "1796506448",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "8723143",
+    "pay": "over",
+    "frac": 0.42744104819542167
+   }
+  },
+  {
+   "t": "1796517116",
+   "a": {
+    "k": "buyMany",
+    "from": 1,
+    "slots": [
+     "8723968",
+     "8724033",
+     "8695260"
+    ],
+    "pay": "over",
+    "frac": 0.0682299298856631
+   }
+  },
+  {
+   "t": "1796522744",
+   "a": {
+    "k": "finalize",
+    "from": 0
+   }
+  },
+  {
+   "t": "1796522768",
+   "a": {
+    "k": "refund",
+    "from": 4,
+    "to": 5
+   }
+  },
+  {
+   "t": "1796648600",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 7,
+    "id": "8695299",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796677256",
+   "a": {
+    "k": "void",
+    "from": 4,
+    "ids": [
+     "8695299",
+     "8830140503486905",
+     "8695299",
+     "8695299"
+    ]
+   }
+  },
+  {
+   "t": "1796677292",
+   "a": {
+    "k": "approve",
+    "from": 7,
+    "spender": 4,
+    "id": "8695299",
+    "value": "1"
+   }
+  },
+  {
+   "t": "1796677328",
+   "a": {
+    "k": "transfer",
+    "from": 7,
+    "owner": 4,
+    "to": 8,
+    "id": "8695299",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796910044",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "8756735",
+    "pay": "exact",
+    "frac": 0.0006934150488339365
+   }
+  },
+  {
+   "t": "1796910080",
+   "a": {
+    "k": "setOp",
+    "from": 5,
+    "op": 6,
+    "on": true
+   }
+  },
+  {
+   "t": "1796910116",
+   "a": {
+    "k": "approve",
+    "from": 7,
+    "spender": 7,
+    "id": "8695299",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796910152",
+   "a": {
+    "k": "claim",
+    "from": 7,
+    "id": "8695299",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796910176",
+   "a": {
+    "k": "refund",
+    "from": 4,
+    "to": 6
+   }
+  },
+  {
+   "t": "1796910200",
+   "a": {
+    "k": "claim",
+    "from": 7,
+    "id": "8695299",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796926124",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "8706942",
+    "pay": "over",
+    "frac": 0.0008910097596924753
+   }
+  },
+  {
+   "t": "1796926160",
+   "a": {
+    "k": "claim",
+    "from": 7,
+    "id": "8695299",
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 59,
+   "step": 12,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [WrongFrom,ToZero]",
+   "action": {
+    "k": "transfer",
+    "from": 7,
+    "owner": 4,
+    "to": 8,
+    "id": "8695299",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1796677328"
+  }
+ ]
+}

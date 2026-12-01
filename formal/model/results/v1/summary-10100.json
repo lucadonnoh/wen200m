@@ -1,0 +1,205 @@
+{
+ "games": 100,
+ "steps": 3428,
+ "txs": 3256,
+ "reverts": 2094,
+ "clean": 88,
+ "seconds": 702,
+ "seedFrom": 10100,
+ "maxSteps": 110,
+ "actions": {
+  "approve": 163,
+  "revert": 2094,
+  "rev:approve:TokenDoesNotExist": 47,
+  "buy": 373,
+  "ok:buy": 172,
+  "buyMany": 140,
+  "ok:buyMany": 53,
+  "buyLater": 116,
+  "ok:buyLater": 63,
+  "prove": 293,
+  "rev:prove:BelowThreshold": 68,
+  "setOp": 70,
+  "ok:setOp": 70,
+  "refund": 173,
+  "rev:refund:NotFinalized": 46,
+  "transfer": 535,
+  "rev:transfer:NotOwnerNorApproved": 12,
+  "gas": 121,
+  "proveNow": 181,
+  "ok:proveNow": 39,
+  "rev:prove:OutOfWindow": 14,
+  "finalize": 157,
+  "rev:finalize:NotFinalizable": 42,
+  "prove:replacing": 107,
+  "rev:transfer(safe):NotTransferable": 133,
+  "mine": 146,
+  "void": 170,
+  "rev:void:NotLate": 33,
+  "rev:prove:NotCanonical": 22,
+  "claim": 438,
+  "rev:claim:NotFinalized": 62,
+  "force": 126,
+  "ok:force": 75,
+  "ok:finalize": 88,
+  "rev:claim:NotOwner": 38,
+  "rev:transfer:NotTransferable": 280,
+  "rev:refund:NothingToRefund": 101,
+  "rev:refund:NoRecipient": 15,
+  "rev:prove:AlreadyFinalized": 43,
+  "rev:void:AlreadyFinalized": 31,
+  "ok:claim": 70,
+  "plain": 49,
+  "rev:plain:<empty>": 49,
+  "rev:buy:Underpaid": 46,
+  "rev:buyMany:Underpaid": 22,
+  "ok:transfer": 55,
+  "rev:buy:GuessAfterDeadline": 8,
+  "seed": 177,
+  "ok:seed": 138,
+  "rev:buy:SalesClosed": 102,
+  "ok:prove": 27,
+  "ok:earlierProof": 18,
+  "ok:transfer(safe)": 21,
+  "rev:claim:NotWinner": 191,
+  "rev:buyMany:GuessAfterDeadline": 8,
+  "ok:approve": 97,
+  "rev:proveNow:BelowThreshold": 22,
+  "rev:buy:SlotTaken": 15,
+  "rev:buyMany:GuessTooSoon": 22,
+  "ok:void": 30,
+  "rev:void:NoSuchTicket": 19,
+  "rev:proveNow:AlreadyFinalized": 20,
+  "rev:claim:AlreadyClaimed": 69,
+  "rev:void:NoCrossing": 55,
+  "rev:buy:GuessTooSoon": 30,
+  "rev:buyLater:SalesClosed": 40,
+  "rev:prove:AfterDeadline": 69,
+  "rev:claim:<empty>": 8,
+  "rev:seed:AlreadyFinalized": 39,
+  "rev:proveNow:NotEarlier": 7,
+  "rev:proveNow:AfterDeadline": 93,
+  "rev:finalize:AlreadyFinalized": 27,
+  "rev:transfer:NoEther": 14,
+  "rev:transfer(safe):TransferFromIncorrectOwner": 2,
+  "rev:approve:NotOwnerNorApproved": 15,
+  "rev:transfer(safe):NoEther": 7,
+  "rev:buyMany:SalesClosed": 30,
+  "rev:prove:NotEarlier": 40,
+  "ok:refund": 11,
+  "rev:buyLater:Underpaid": 11,
+  "rev:prove:ProofWindowClosed": 7,
+  "rev:transfer(safe):NotOwnerNorApproved": 6,
+  "rev:buyMany:SlotTaken": 2,
+  "rev:transfer:TransferFromIncorrectOwner": 5,
+  "rev:buyMany:EmptyBatch": 3,
+  "rev:approve:NoEther": 4
+ },
+ "outcomes": {
+  "finalized": 88,
+  "proven": 48,
+  "noProof": 45,
+  "ties": 2,
+  "laterWins": 24,
+  "lateTickets": 10,
+  "voids": 1,
+  "claims": 63,
+  "finalizeSkippedLate": 5,
+  "noWinner": 19,
+  "exactHit": 6
+ },
+ "discrepancies": [
+  {
+   "kind": "view:salesOpen",
+   "count": 5,
+   "games": [
+    10133,
+    10137,
+    10142,
+    10165,
+    10193
+   ],
+   "example": {
+    "seed": 10133,
+    "step": 11,
+    "kind": "view:salesOpen",
+    "detail": "salesOpen: chain true vs model false",
+    "action": {
+     "k": "transfer",
+     "from": 4,
+     "owner": 3,
+     "to": 5,
+     "id": "1026049",
+     "safe": false,
+     "value": "0"
+    },
+    "t": "1796420459"
+   }
+  },
+  {
+   "kind": "prove:chain-rejects",
+   "count": 3,
+   "games": [
+    10114,
+    10130,
+    10132
+   ],
+   "example": {
+    "seed": 10114,
+    "step": 5,
+    "kind": "prove:chain-rejects",
+    "detail": "model accepts, chain reverts BeforeStart",
+    "action": {
+     "k": "prove",
+     "from": 2,
+     "block": "18",
+     "tamper": "none"
+    },
+    "t": "1796251645"
+   }
+  },
+  {
+   "kind": "void:chain-accepts",
+   "count": 2,
+   "games": [
+    10111,
+    10183
+   ],
+   "example": {
+    "seed": 10111,
+    "step": 33,
+    "kind": "void:chain-accepts",
+    "detail": "model rejects with [AlreadyVoided], chain succeeds",
+    "action": {
+     "k": "void",
+     "from": 3,
+     "ids": [
+      "6946816"
+     ]
+    },
+    "t": "1798067173"
+   }
+  },
+  {
+   "kind": "buyLater:chain-accepts",
+   "count": 2,
+   "games": [
+    10148,
+    10171
+   ],
+   "example": {
+    "seed": 10148,
+    "step": 4,
+    "kind": "buyLater:chain-accepts",
+    "detail": "model rejects with [SalesClosed], chain succeeds",
+    "action": {
+     "k": "buyLater",
+     "from": 4,
+     "pay": "over",
+     "frac": 0.1761535492183864
+    },
+    "t": "1797957130"
+   }
+  }
+ ]
+}

@@ -1,0 +1,118 @@
+{
+ "seed": 117,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076691",
+  "basePrice": "7317588671100",
+  "doublingPeriod": "15248",
+  "priceFlatAt": "1796332877",
+  "genesis": "1675425043",
+  "slotSeconds": "12",
+  "minHorizon": "86400",
+  "deadline": "1796407476",
+  "threshold": "31754224",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31754224",
+  "startTime": "1796076691",
+  "deadline": "1796407476",
+  "minHorizon": "86400",
+  "doublingPeriod": "15248",
+  "basePrice": "7317588671100",
+  "capTime": "1796332877",
+  "genesisTime": "1675425043",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796091211",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 4,
+    "id": "3820578696069655",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796091235",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "10075373"
+    ],
+    "pay": "over",
+    "frac": 0.44521476059856263
+   }
+  },
+  {
+   "t": "1796111359",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "10078057",
+    "pay": "over",
+    "frac": 0.0008827140411119908
+   }
+  },
+  {
+   "t": "1796111383",
+   "a": {
+    "k": "approve",
+    "from": 2,
+    "spender": 5,
+    "id": "10078057",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796320207",
+   "a": {
+    "k": "buyLater",
+    "from": 1,
+    "pay": "over",
+    "frac": 0.0008091157437991351
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 117,
+   "step": 1,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 4,
+    "id": "3820578696069655",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796091211"
+  },
+  {
+   "seed": 117,
+   "step": 5,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x70997970c51812dc3a010c7d01b50e0d17dc79c8; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 1,
+    "pay": "over",
+    "frac": 0.0008091157437991351
+   },
+   "t": "1796320207"
+  }
+ ]
+}

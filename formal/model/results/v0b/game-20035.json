@@ -1,0 +1,145 @@
+{
+ "seed": 20035,
+ "mode": "free",
+ "base": "1796079056",
+ "deployAt": "1796079057",
+ "cfg": {
+  "start": "1796079057",
+  "basePrice": "778320701116221",
+  "doublingPeriod": "444869",
+  "priceFlatAt": "1796393833",
+  "genesis": "1725369686",
+  "slotSeconds": "12",
+  "minHorizon": "532090",
+  "deadline": "1797841125",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796079057",
+  "deadline": "1797841125",
+  "minHorizon": "532090",
+  "doublingPeriod": "444869",
+  "basePrice": "778320701116221",
+  "capTime": "1796393833",
+  "genesisTime": "1725369686",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796819893",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "6002945",
+    "pay": "over",
+    "frac": 0.3868656721821278
+   }
+  },
+  {
+   "t": "1796819929",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "6039286",
+    "pay": "exact",
+    "frac": 0.08930704881606996
+   }
+  },
+  {
+   "t": "1796849720",
+   "a": {
+    "k": "transfer",
+    "from": 4,
+    "owner": 2,
+    "to": 2,
+    "id": "6039286",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796862105",
+   "a": {
+    "k": "buy",
+    "from": 3,
+    "slot": "6002331",
+    "pay": "under",
+    "frac": 0.7568042221402973
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30741250"
+   }
+  },
+  {
+   "t": "1797405027",
+   "a": {
+    "k": "seed",
+    "from": 3,
+    "value": "7005725121656164"
+   }
+  },
+  {
+   "t": "1797405063",
+   "a": {
+    "k": "proveNow",
+    "from": 0,
+    "raise": false
+   }
+  },
+  {
+   "t": "1797405099",
+   "a": {
+    "k": "prove",
+    "from": 5,
+    "block": "22",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1797491462",
+   "a": {
+    "k": "prove",
+    "from": 3,
+    "block": "23",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1797491463",
+   "a": {
+    "k": "void",
+    "from": 0,
+    "ids": [
+     "18446744073709551618"
+    ]
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20035,
+   "step": 10,
+   "kind": "void:chain-accepts",
+   "detail": "model rejects with [NoSuchToken], chain succeeds",
+   "action": {
+    "k": "void",
+    "from": 0,
+    "ids": [
+     "18446744073709551618"
+    ]
+   },
+   "t": "1797491463"
+  }
+ ]
+}

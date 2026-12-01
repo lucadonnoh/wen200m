@@ -1,0 +1,253 @@
+{
+ "games": 80,
+ "steps": 1043,
+ "txs": 990,
+ "reverts": 605,
+ "clean": 23,
+ "seconds": 849,
+ "actions": {
+  "buy": 132,
+  "ok:buy": 75,
+  "buyMany": 59,
+  "ok:buyMany": 24,
+  "transfer": 124,
+  "ok:transfer(safe)": 2,
+  "seed": 65,
+  "ok:seed": 47,
+  "revert": 605,
+  "rev:buy:Underpaid": 21,
+  "mine": 47,
+  "rev:buyMany:Underpaid": 10,
+  "approve": 48,
+  "ok:approve": 25,
+  "force": 42,
+  "ok:force": 28,
+  "rev:buy:SalesClosed": 24,
+  "finalize": 47,
+  "rev:finalize:NotFinalizable": 13,
+  "plain": 25,
+  "rev:plain:<empty>": 25,
+  "rev:buyMany:SalesClosed": 10,
+  "proveNow": 56,
+  "ok:proveNow": 20,
+  "claim": 98,
+  "rev:claim:NotFinalized": 16,
+  "rev:transfer:NotTransferable": 59,
+  "ok:finalize": 25,
+  "refund": 55,
+  "rev:refund:NothingToRefund": 38,
+  "rev:claim:NotOwner": 10,
+  "ok:claim": 16,
+  "rev:claim:NotWinner": 39,
+  "rev:seed:AlreadyFinalized": 14,
+  "rev:claim:AlreadyClaimed": 13,
+  "rev:finalize:AlreadyFinalized": 9,
+  "rev:refund:NoRecipient": 10,
+  "setOp": 22,
+  "ok:setOp": 22,
+  "ok:transfer": 14,
+  "buyLater": 30,
+  "rev:buyLater:Underpaid": 2,
+  "rev:transfer:NotOwnerNorApproved": 9,
+  "gas": 39,
+  "prove": 95,
+  "prove:replacing": 39,
+  "rev:prove:NotEarlier": 15,
+  "rev:prove:NotCanonical": 12,
+  "rev:prove:AlreadyFinalized": 15,
+  "void": 59,
+  "rev:void:AlreadyFinalized": 10,
+  "rev:buyMany:GuessTooSoon": 9,
+  "rev:prove:BelowThreshold": 21,
+  "rev:buy:SlotTaken": 4,
+  "rev:transfer:NoEther": 4,
+  "rev:void:NoCrossing": 19,
+  "rev:transfer(safe):NotTransferable": 27,
+  "rev:approve:TokenDoesNotExist": 16,
+  "rev:prove:OutOfWindow": 7,
+  "rev:prove:AfterDeadline": 19,
+  "rev:proveNow:AfterDeadline": 22,
+  "ok:buyLater": 22,
+  "rev:buy:GuessTooSoon": 6,
+  "rev:buyMany:GuessAfterDeadline": 3,
+  "rev:transfer:TransferFromIncorrectOwner": 4,
+  "rev:buyLater:SalesClosed": 6,
+  "ok:prove": 5,
+  "rev:void:NotLate": 21,
+  "rev:void:NoSuchTicket": 4,
+  "rev:refund:NotFinalized": 6,
+  "rev:approve:NotOwnerNorApproved": 7,
+  "rev:transfer(safe):NoEther": 2,
+  "rev:transfer:TransferToZeroAddress": 1,
+  "rev:proveNow:NotEarlier": 3,
+  "ok:earlierProof": 3,
+  "rev:prove:ProofWindowClosed": 1,
+  "rev:proveNow:AlreadyFinalized": 9,
+  "rev:claim:<empty>": 4,
+  "rev:buy:GuessAfterDeadline": 2,
+  "rev:transfer(safe):NotOwnerNorApproved": 2,
+  "ok:void": 2,
+  "rev:proveNow:BelowThreshold": 2,
+  "ok:refund": 1
+ },
+ "outcomes": {
+  "finalized": 25,
+  "proven": 22,
+  "noProof": 7,
+  "ties": 1,
+  "laterWins": 0,
+  "lateTickets": 0,
+  "voids": 0,
+  "claims": 16,
+  "exactHit": 4,
+  "noWinner": 4
+ },
+ "discrepancies": {
+  "view:salesOpen": {
+   "count": 23,
+   "games": [
+    20003,
+    20010,
+    20019,
+    20020,
+    20022,
+    20029,
+    20031,
+    20032,
+    20034,
+    20037
+   ],
+   "example": {
+    "seed": 20003,
+    "step": 0,
+    "kind": "view:salesOpen",
+    "detail": "salesOpen: chain false vs model true"
+   }
+  },
+  "view:ownerOf": {
+   "count": 22,
+   "games": [
+    20005,
+    20006,
+    20007,
+    20011,
+    20012,
+    20014,
+    20018,
+    20021,
+    20024,
+    20027
+   ],
+   "example": {
+    "seed": 20005,
+    "step": 3,
+    "kind": "view:ownerOf",
+    "detail": "ownerOf(L+0): chain none vs model 0x15d34aaf54267db7d7c367839aaf71a00a2c6a65; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+    "action": {
+     "k": "buyLater",
+     "from": 4,
+     "pay": "over",
+     "frac": 0.0006678909350410104
+    },
+    "t": "1796169957"
+   }
+  },
+  "buyMany:wrong-error": {
+   "count": 4,
+   "games": [
+    20000,
+    20033,
+    20033,
+    20075
+   ],
+   "example": {
+    "seed": 20000,
+    "step": 8,
+    "kind": "buyMany:wrong-error",
+    "detail": "chain Underpaid, model [SlotOutOfRange]",
+    "action": {
+     "k": "buyMany",
+     "from": 3,
+     "slots": [
+      "11267646",
+      "11313338",
+      "18446744073709551615",
+      "11313341",
+      "11313339"
+     ],
+     "pay": "exactMinus1",
+     "frac": 0.1951884503865838
+    },
+    "t": "1796120011"
+   }
+  },
+  "seed:chain-accepts": {
+   "count": 4,
+   "games": [
+    20004,
+    20025,
+    20028,
+    20073
+   ],
+   "example": {
+    "seed": 20004,
+    "step": 36,
+    "kind": "seed:chain-accepts",
+    "detail": "model rejects with [ZeroValue], chain succeeds",
+    "action": {
+     "k": "seed",
+     "from": 4,
+     "value": "0"
+    },
+    "t": "1796632207"
+   }
+  },
+  "void:chain-accepts": {
+   "count": 3,
+   "games": [
+    20002,
+    20023,
+    20035
+   ],
+   "example": {
+    "seed": 20002,
+    "step": 30,
+    "kind": "void:chain-accepts",
+    "detail": "model rejects with [NoSuchToken], chain succeeds",
+    "action": {
+     "k": "void",
+     "from": 2,
+     "ids": [
+      "18446744073709551617",
+      "18446744073709551617"
+     ]
+    },
+    "t": "1797465300"
+   }
+  },
+  "buyMany:chain-rejects": {
+   "count": 3,
+   "games": [
+    20009,
+    20044,
+    20065
+   ],
+   "example": {
+    "seed": 20009,
+    "step": 7,
+    "kind": "buyMany:chain-rejects",
+    "detail": "model accepts, chain reverts EmptyBatch",
+    "action": {
+     "k": "buyMany",
+     "from": 1,
+     "slots": [
+      "<empty>"
+     ],
+     "pay": "over",
+     "frac": 0.06834472493904084
+    },
+    "t": "1796177086"
+   }
+  }
+ }
+}

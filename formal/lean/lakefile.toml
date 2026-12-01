@@ -1,0 +1,6 @@
+name = "momentpool"
+version = "0.1.0"
+defaultTargets = ["MomentPool"]
+
+[[lean_lib]]
+name = "MomentPool"

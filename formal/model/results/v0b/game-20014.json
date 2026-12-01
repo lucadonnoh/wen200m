@@ -1,0 +1,102 @@
+{
+ "seed": 20014,
+ "mode": "mainnet",
+ "base": "1796079056",
+ "deployAt": "1796079064",
+ "cfg": {
+  "start": "1796079057",
+  "basePrice": "175680978762608",
+  "doublingPeriod": "66272",
+  "priceFlatAt": "1796777645",
+  "genesis": "1686419656",
+  "slotSeconds": "12",
+  "minHorizon": "234060",
+  "deadline": "1796807346",
+  "threshold": "31009981",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31009981",
+  "startTime": "1796079057",
+  "deadline": "1796807346",
+  "minHorizon": "234060",
+  "doublingPeriod": "66272",
+  "basePrice": "175680978762608",
+  "capTime": "1796777645",
+  "genesisTime": "1686419656",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796082892",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "9109504",
+    "pay": "over",
+    "frac": 0.00004393873393908143
+   }
+  },
+  {
+   "t": "1796082904",
+   "a": {
+    "k": "transfer",
+    "from": 3,
+    "owner": 3,
+    "to": 7,
+    "id": "1017017917630154",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796083288",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "9158142",
+    "pay": "over",
+    "frac": 0.24747748555785418
+   }
+  },
+  {
+   "t": "1796091028",
+   "a": {
+    "k": "buy",
+    "from": 1,
+    "slot": "9197670",
+    "pay": "exact",
+    "frac": 0.0006887828207798303
+   }
+  },
+  {
+   "t": "1796091052",
+   "a": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.2764971958164349
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 20014,
+   "step": 5,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 2,
+    "pay": "over",
+    "frac": 0.2764971958164349
+   },
+   "t": "1796091052"
+  }
+ ]
+}

@@ -10,10 +10,10 @@ import { type Address, type PublicClient, createPublicClient, createTestClient, 
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry, mainnet, sepolia } from "viem/chains";
 import { poolAbi, poolBytecode } from "../src/abi";
-import { TicketIndex, findEarliestCrossing, gasTrend, rawHeader, readLive, readStatics, readTicketFlags } from "../src/chain";
+import { CrossingWatch, MULTICALL3, TicketIndex, gasTrend, rawHeader, readLive, readStatics, readTicketFlags } from "../src/chain";
 import { createNames } from "../src/names";
 
-const MAINNET = process.env.MAINNET_RPC_URL ?? "https://eth.drpc.org";
+const MAINNET = process.env.MAINNET_RPC_URL ?? "https://ethereum-rpc.publicnode.com";
 const SEPOLIA = process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com";
 const ANVIL = process.env.ANVIL_URL ?? "http://127.0.0.1:8546";
 const GENESIS = 1_606_824_023n; // mainnet beacon genesis (anvil runs on real time)
@@ -45,6 +45,9 @@ async function main() {
     privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"),
   ];
   const wallet = (account: typeof alice) => createWalletClient({ account, chain: foundry, transport: http(ANVIL) });
+  // The page batches reads through Multicall3, which every real chain has: give the bare node mainnet's.
+  const multicallCode = await createPublicClient({ chain: mainnet, transport: http(MAINNET) }).getCode({ address: MULTICALL3 });
+  await test.setCode({ address: MULTICALL3, bytecode: multicallCode! });
   const day = 86_400n;
   const start = (await client.getBlock()).timestamp;
   // The pool wants a deadline off the 12s slot grid, so no slot can tie the "not before" tickets.
@@ -105,7 +108,13 @@ async function main() {
 
   // The moment: blocks start meeting the threshold. Before anyone proves it, a sniper buys the
   // earliest slot allowed, about 7 days after the moment: closer to it than alice's 8 days.
-  assert.equal(await findEarliestCrossing(client, st.threshold, st.startTime), null);
+  // One watch, as the page keeps: it reads the window once, then only new blocks.
+  const watch = new CrossingWatch(client, st.threshold, st.startTime, st.deadline);
+  const scan = async () => {
+    const b = await client.getBlock();
+    return watch.scan(b.number, b.gasLimit);
+  };
+  assert.equal(await scan(), null);
   await test.increaseTime({ seconds: 60 }); // anvil can stamp blocks within one second alike; mainnet's are 12s apart
   await test.setBlockGasLimit({ gasLimit: st.threshold });
   await test.mine({ blocks: 1 });
@@ -113,7 +122,7 @@ async function main() {
   const late = await buy(bob, sniperAt + 7n * day + 600n);
 
   // Prove the earliest qualifying block, using the header the page would build.
-  const crossing = await findEarliestCrossing(client, st.threshold, st.startTime);
+  const crossing = await scan();
   assert.ok(crossing, "expected a qualifying block");
   assert.ok(crossing.timestamp <= sniperAt);
   const header = await rawHeader(client, crossing.number);

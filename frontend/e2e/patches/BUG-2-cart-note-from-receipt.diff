@@ -1,0 +1,109 @@
+diff --color -ru --color=never a/frontend/src/main.ts b2/frontend/src/main.ts
+--- a/frontend/src/main.ts	2026-11-30 23:33:26
++++ b/frontend/src/main.ts	2026-11-30 23:55:53
+@@ -5,7 +5,9 @@
+   type EIP1193Provider,
+   type Hash,
+   type PublicClient,
++  type TransactionReceipt,
+   formatEther,
++  parseEventLogs,
+   parseEther,
+   zeroHash,
+   createPublicClient,
+@@ -119,12 +121,26 @@
+ 
+ // ------------------------------------------------------------------ data: the pool
+ 
+-let refreshing = false;
+ let indexReady = false; // the tuner waits for the guesses, so it opens in the right place
++let refreshing: Promise<void> | null = null;
++let refreshAfter: Promise<void> | null = null;
+ 
+-async function refresh() {
+-  if (!POOL || !index || refreshing) return;
+-  refreshing = true;
++/** Reads the pool. A call made while a read runs (which may have started before the caller's
++ *  transaction landed) gets one more read after it, and resolves when that one is done. */
++function refresh(): Promise<void> {
++  if (!refreshing) {
++    refreshing = readPool().finally(() => (refreshing = null));
++    return refreshing;
++  }
++  refreshAfter ??= refreshing.then(() => {
++    refreshAfter = null;
++    return refresh();
++  });
++  return refreshAfter;
++}
++
++async function readPool() {
++  if (!POOL || !index) return;
+   try {
+     S.statics ??= await readStatics(client, POOL);
+     const st = S.statics;
+@@ -174,7 +190,6 @@
+   } catch (e) {
+     S.loadError = explain(e);
+   } finally {
+-    refreshing = false;
+     render();
+   }
+ }
+@@ -276,8 +291,9 @@
+ 
+ // ------------------------------------------------------------------ actions
+ 
+-async function run(key: string, done: string, send: (account: Address) => Promise<Hash>) {
+-  if (S.pending.has(key) || !S.account) return;
++/** `done` may be worked out from the receipt (what actually happened), and is shown as soon as it lands. */
++async function run(key: string, done: string | ((receipt: TransactionReceipt) => string), send: (account: Address) => Promise<Hash>): Promise<TransactionReceipt | null> {
++  if (S.pending.has(key) || !S.account) return null;
+   S.pending.add(key);
+   S.errors.delete(key);
+   S.notes.delete(key);
+@@ -288,11 +304,13 @@
+     render();
+     const receipt = await client.waitForTransactionReceipt({ hash });
+     if (receipt.status !== "success") throw new Error("The transaction reverted.");
+-    S.notes.set(key, `${done} ${txLink(hash)}`);
++    S.notes.set(key, `${typeof done === "function" ? done(receipt) : done} ${txLink(hash)}`);
+     await refresh();
++    return receipt;
+   } catch (e) {
+     S.errors.set(key, explain(e));
+     S.notes.delete(key);
++    return null;
+   } finally {
+     S.pending.delete(key); // always release, even if the wallet request was rejected
+     render();
+@@ -401,19 +419,21 @@
+   if (!slots.length) return;
+   const n = slots.length;
+   S.notes.delete("cart");
+-  await run("buy", `${plural(n, "slot is", "slots are")} yours. ${shareLink(slotTime(slots[0]))}.`, async (account) => {
++  // buyMany skips slots someone else bought first (and refunds them): say how many you got, from the
++  // receipt itself (the ticket index may not have caught up yet, and the wallet may have switched
++  // accounts meanwhile).
++  const note = (receipt: TransactionReceipt) => {
++    const got = parseEventLogs({ abi: poolAbi, eventName: "Bought", logs: receipt.logs }).filter((l) => l.address.toLowerCase() === POOL!.toLowerCase()).length;
++    const share = shareLink(slotTime(slots[0]));
++    return got < n ? `${got} of ${n} slots are yours. ${n - got === 1 ? "One was" : `${n - got} were`} taken first, and refunded. ${share}.` : `${plural(n, "slot is", "slots are")} yours. ${share}.`;
++  };
++  const receipt = await run("buy", note, async (account) => {
+     const live = await readLive(client, POOL!);
+     const value = (live.price * BigInt(n) * 101n) / 100n; // 1% headroom
+     const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "buyMany", args: [slots.map(BigInt)], value });
+     return walletClient(account).writeContract(request);
+   });
+-  if (!S.errors.has("buy")) {
+-    // buyMany skips slots someone else bought first (and refunds them): say how many you got.
+-    const me = S.account?.toLowerCase();
+-    const got = slots.filter((s) => slotOwner(s)?.toLowerCase() === me).length;
+-    if (got < n) S.notes.set("buy", `${got} of ${n} slots are yours. ${n - got === 1 ? "One was" : `${n - got} were`} taken first, and refunded. ${shareLink(slotTime(slots[0]))}.`);
+-    setCart([]);
+-  }
++  if (receipt) setCart([]);
+ }
+ 
+ /** Tickets bought at or after the proven 200M block (the pool skips them when it finalizes), and

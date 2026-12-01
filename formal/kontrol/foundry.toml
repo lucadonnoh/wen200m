@@ -1,0 +1,15 @@
+# Used by run.sh in its throwaway work directory (src/, lib/ copied from the repo, the harness in
+# test/). The compiler settings match the repo's foundry.toml, so MomentPool compiles to the same
+# runtime bytecode that `forge build` produces.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib"]
+solc = "0.8.30"
+evm_version = "prague"
+optimizer = true
+optimizer_runs = 200
+remappings = ["solady/=lib/solady/src/", "forge-std/=lib/forge-std/src/"]
+ast = true
+extra_output = ["storageLayout"]

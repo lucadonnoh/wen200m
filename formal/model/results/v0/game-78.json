@@ -1,0 +1,151 @@
+{
+ "seed": 78,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "510386019531827",
+  "doublingPeriod": "77232",
+  "priceFlatAt": "1796124678",
+  "genesis": "1782122944",
+  "slotSeconds": "12",
+  "minHorizon": "311100",
+  "deadline": "1796438901",
+  "threshold": "31544464",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "31544464",
+  "startTime": "1796076686",
+  "deadline": "1796438901",
+  "minHorizon": "311100",
+  "doublingPeriod": "77232",
+  "basePrice": "510386019531827",
+  "capTime": "1796124678",
+  "genesisTime": "1782122944",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796076712",
+   "a": {
+    "k": "seed",
+    "from": 1,
+    "value": "7578006249144409"
+   }
+  },
+  {
+   "t": "1796091916",
+   "a": {
+    "k": "buy",
+    "from": 2,
+    "slot": "1190006",
+    "pay": "under",
+    "frac": 0.23357284485066682
+   }
+  },
+  {
+   "t": "1796091952",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "18446744073709551615",
+     "18446744073709551615",
+     "1189183"
+    ],
+    "pay": "over",
+    "frac": 0.3147079414844736
+   }
+  },
+  {
+   "t": "1796091976",
+   "a": {
+    "k": "buyMany",
+    "from": 5,
+    "slots": [
+     "0",
+     "1189153",
+     "1189153",
+     "1192795",
+     "1192729"
+    ],
+    "pay": "over",
+    "frac": 0.23755129821768403
+   }
+  },
+  {
+   "t": "1796091988",
+   "a": {
+    "k": "buyLater",
+    "from": 5,
+    "pay": "exactMinus1",
+    "frac": 0.0002031870482712984
+   }
+  },
+  {
+   "t": "1796392780",
+   "a": {
+    "k": "buyMany",
+    "from": 1,
+    "slots": [
+     "1215078",
+     "1215078",
+     "1215078",
+     "1189022"
+    ],
+    "pay": "exact",
+    "frac": 0.0005834023515451699
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "force",
+    "from": 5,
+    "value": "6132157761930792",
+    "how": "setBalance"
+   }
+  },
+  {
+   "t": "1796438908",
+   "a": {
+    "k": "buyMany",
+    "from": 4,
+    "slots": [
+     "1218921",
+     "1189522",
+     "1218922"
+    ],
+    "pay": "over",
+    "frac": 0.0005081252987254411
+   }
+  },
+  {
+   "t": "1796546908",
+   "a": {
+    "k": "seed",
+    "from": 2,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 78,
+   "step": 9,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 2,
+    "value": "0"
+   },
+   "t": "1796546908"
+  }
+ ]
+}

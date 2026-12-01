@@ -1,0 +1,190 @@
+{
+ "seed": 10018,
+ "mode": "free",
+ "cfg": {
+  "start": "1796079061",
+  "basePrice": "640378976469551",
+  "doublingPeriod": "159343",
+  "priceFlatAt": "1797284098",
+  "genesis": "1775391455",
+  "slotSeconds": "2",
+  "minHorizon": "426356",
+  "deadline": "1797547132",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796079061",
+  "deadline": "1797547132",
+  "minHorizon": "426356",
+  "doublingPeriod": "159343",
+  "basePrice": "640378976469551",
+  "capTime": "1797284098",
+  "genesisTime": "1775391455",
+  "slotSeconds": "2"
+ },
+ "steps": [
+  {
+   "t": "",
+   "a": {
+    "k": "gas",
+    "limit": "30000001"
+   }
+  },
+  {
+   "t": "1796077964",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "11010049",
+    "pay": "over",
+    "frac": 0.18122889321932942
+   }
+  },
+  {
+   "t": "1796085029",
+   "a": {
+    "k": "setOp",
+    "from": 3,
+    "op": 6,
+    "on": true
+   }
+  },
+  {
+   "t": "1796085033",
+   "a": {
+    "k": "proveNow",
+    "from": 6,
+    "raise": false
+   }
+  },
+  {
+   "t": "1796102902",
+   "a": {
+    "k": "finalize",
+    "from": 4
+   }
+  },
+  {
+   "t": "1796102908",
+   "a": {
+    "k": "mine",
+    "n": 3,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796102916",
+   "a": {
+    "k": "mine",
+    "n": 286,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1796113494",
+   "a": {
+    "k": "finalize",
+    "from": 6
+   }
+  },
+  {
+   "t": "1796132266",
+   "a": {
+    "k": "seed",
+    "from": 2,
+    "value": "2003196333714382"
+   }
+  },
+  {
+   "t": "",
+   "a": {
+    "k": "force",
+    "from": 5,
+    "value": "3834711659768970",
+    "how": "setBalance"
+   }
+  },
+  {
+   "t": "1796132268",
+   "a": {
+    "k": "force",
+    "from": 2,
+    "value": "7574940165623611",
+    "how": "selfdestruct"
+   }
+  },
+  {
+   "t": "1796138828",
+   "a": {
+    "k": "proveNow",
+    "from": 6,
+    "raise": false
+   }
+  },
+  {
+   "t": "1796365320",
+   "a": {
+    "k": "proveNow",
+    "from": 7,
+    "raise": false
+   }
+  },
+  {
+   "t": "1796824668",
+   "a": {
+    "k": "mine",
+    "n": 6,
+    "interval": 0
+   }
+  },
+  {
+   "t": "1797032233",
+   "a": {
+    "k": "prove",
+    "from": 5,
+    "block": "19",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1797032235",
+   "a": {
+    "k": "prove",
+    "from": 3,
+    "block": "217",
+    "tamper": "none"
+   }
+  },
+  {
+   "t": "1797285924",
+   "a": {
+    "k": "prove",
+    "from": 5,
+    "block": "18",
+    "tamper": "none"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 10018,
+   "step": 17,
+   "kind": "prove:chain-rejects",
+   "detail": "model accepts, chain reverts BeforeStart",
+   "action": {
+    "k": "prove",
+    "from": 5,
+    "block": "18",
+    "tamper": "none"
+   },
+   "t": "1797285924"
+  }
+ ]
+}

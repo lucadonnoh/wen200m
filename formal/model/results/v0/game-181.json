@@ -1,0 +1,132 @@
+{
+ "seed": 181,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076686",
+  "basePrice": "160128750038331",
+  "doublingPeriod": "25214",
+  "priceFlatAt": "1796404468",
+  "genesis": "1776595480",
+  "slotSeconds": "12",
+  "minHorizon": "306622",
+  "deadline": "1796450220",
+  "threshold": "30000001",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30000001",
+  "startTime": "1796076686",
+  "deadline": "1796450220",
+  "minHorizon": "306622",
+  "doublingPeriod": "25214",
+  "basePrice": "160128750038331",
+  "capTime": "1796404468",
+  "genesisTime": "1776595480",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796388544",
+   "a": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 2,
+    "id": "835313939738365",
+    "safe": true,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796616400",
+   "a": {
+    "k": "buy",
+    "from": 4,
+    "slot": "1638401",
+    "pay": "over",
+    "frac": 0.000561690165264532
+   }
+  },
+  {
+   "t": "1796790868",
+   "a": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 5,
+    "id": "770715462493095",
+    "safe": false,
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796801896",
+   "a": {
+    "k": "approve",
+    "from": 6,
+    "spender": 6,
+    "id": "5336133484984455",
+    "value": "0"
+   }
+  },
+  {
+   "t": "1796801908",
+   "a": {
+    "k": "seed",
+    "from": 3,
+    "value": "0"
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 181,
+   "step": 1,
+   "kind": "transfer(safe):wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 5,
+    "owner": 5,
+    "to": 2,
+    "id": "835313939738365",
+    "safe": true,
+    "value": "0"
+   },
+   "t": "1796388544"
+  },
+  {
+   "seed": 181,
+   "step": 3,
+   "kind": "transfer:wrong-error",
+   "detail": "chain NotTransferable, model [NoSuchToken]",
+   "action": {
+    "k": "transfer",
+    "from": 1,
+    "owner": 1,
+    "to": 5,
+    "id": "770715462493095",
+    "safe": false,
+    "value": "0"
+   },
+   "t": "1796790868"
+  },
+  {
+   "seed": 181,
+   "step": 5,
+   "kind": "seed:chain-accepts",
+   "detail": "model rejects with [ZeroValue], chain succeeds",
+   "action": {
+    "k": "seed",
+    "from": 3,
+    "value": "0"
+   },
+   "t": "1796801908"
+  }
+ ]
+}

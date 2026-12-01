@@ -70,7 +70,7 @@ async function main() {
   await index.sync(await client.getBlockNumber());
   const owners = new Map<bigint, Address>();
   for (const l of slots) owners.set(l.args.tokenId!, await owner(l.args.tokenId!));
-  await index.check(await now(), (id) => owners.get(id) ?? null, () => true);
+  await index.check(await now(), (id) => owners.get(id) ?? null, { canMove: true, show: true }, null);
   const live = index.live.map((o) => `${o.kind} ${o.tokenId} ${o.price}`).sort();
   console.log(live);
   assert.equal(index.live.filter((o) => o.kind === "listing").length, 3);

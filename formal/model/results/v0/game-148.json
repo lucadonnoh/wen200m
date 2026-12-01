@@ -1,0 +1,78 @@
+{
+ "seed": 148,
+ "mode": "mainnet",
+ "cfg": {
+  "start": "1796076688",
+  "basePrice": "310198549366285",
+  "doublingPeriod": "50198",
+  "priceFlatAt": "1796359925",
+  "genesis": "1746914476",
+  "slotSeconds": "12",
+  "minHorizon": "239403",
+  "deadline": "1796716223",
+  "threshold": "30301686",
+  "finalizeDelay": "86400",
+  "noProofDelay": "108000",
+  "laterBase": "18446744073709551616",
+  "historyWindow": "8191"
+ },
+ "ctor": {
+  "name": "Diff",
+  "symbol": "DIFF",
+  "threshold": "30301686",
+  "startTime": "1796076688",
+  "deadline": "1796716223",
+  "minHorizon": "239403",
+  "doublingPeriod": "50198",
+  "basePrice": "310198549366285",
+  "capTime": "1796359925",
+  "genesisTime": "1746914476",
+  "slotSeconds": "12"
+ },
+ "steps": [
+  {
+   "t": "1796076724",
+   "a": {
+    "k": "approve",
+    "from": 6,
+    "spender": 6,
+    "id": "3042103548369021",
+    "value": "1"
+   }
+  },
+  {
+   "t": "1796076748",
+   "a": {
+    "k": "buy",
+    "from": 5,
+    "slot": "4140798",
+    "pay": "over",
+    "frac": 0.4598194105707332
+   }
+  },
+  {
+   "t": "1796076760",
+   "a": {
+    "k": "buyLater",
+    "from": 4,
+    "pay": "over",
+    "frac": 0.061834036481402815
+   }
+  }
+ ],
+ "discrepancies": [
+  {
+   "seed": 148,
+   "step": 3,
+   "kind": "view:ownerOf",
+   "detail": "ownerOf(L+0): chain none vs model 0x15d34aaf54267db7d7c367839aaf71a00a2c6a65; transferable(L+0): chain false vs model true; getApproved(L+0): chain [object Object] vs model 0x0000000000000000000000000000000000000000",
+   "action": {
+    "k": "buyLater",
+    "from": 4,
+    "pay": "over",
+    "frac": 0.061834036481402815
+   },
+   "t": "1796076760"
+  }
+ ]
+}
