@@ -25,8 +25,8 @@
   <body>
     <div id="stage">
       <div class="brand" id="brand"><img src="/favicon-192.png" alt="" />gaslimit.fun</div>
-      <h1 id="h1"><span class="l1" id="l1">Ethereum's gas limit is 60M.</span><span class="l2" id="l2">When will it hit <span class="goal">200M</span>?</span></h1>
-      <div class="captions"><p class="cap" id="c1">Pick a moment. A ticket is one 12-second block slot.</p><p class="cap" id="c2">Every ticket goes into one pot. The closest guess takes it.</p><p class="cap" id="c3">The ticket price doubles every week.</p></div>
+      <h1 id="h1"><span class="l1" id="l1"></span><span class="l2" id="l2"></span></h1>
+      <div class="captions"><p class="cap" id="c1">Pick the moment.</p><p class="cap" id="c2">Your ticket goes into the pot.</p><p class="cap" id="c3">The closest guess takes it all.</p></div>
       <section class="tuner" id="tunerbox">
         <div class="season" id="season"></div>
         <svg class="zoomlink" id="zoomlink" aria-hidden="true"></svg>
@@ -34,21 +34,20 @@
       </section>
       <div class="pick" id="pick"><span class="date" id="date"></span><span class="time" id="time"></span><span class="slot" id="slot"></span></div>
       <div class="board">
-        <div class="pot" id="potbox"><small>pot</small><b id="pot">0.0000</b><span>ETH</span></div>
-        <div class="price" id="pricebox"><small id="pricewhen">ticket, Dec 1</small><b id="price">0.0005</b><span>ETH</span></div>
+        <div class="pot" id="potbox"><small>pot</small><b id="pot"></b><span>ETH</span></div>
       </div>
       <div class="ticket" id="ticket">
         <div class="tk-h"><span>Gas limit 200M</span><span id="tkslot"></span></div>
         <div class="tk-d" id="tkdate"></div>
         <div class="tk-t" id="tktime"></div>
       </div>
-      <div id="minis"></div>
       <div class="end" id="end">
         <div class="end-lines"><b id="e1">No oracle.</b><b id="e2">No admin.</b><b id="e3">No fees.</b></div>
         <p id="e4">Closest guess takes the pot.<br />Settled onchain from block headers.</p>
         <div class="end-brand" id="e5"><img src="/favicon-192.png" alt="" />gaslimit.fun</div>
       </div>
     </div>
+    <div class="votes" id="votes"></div>
     <script type="module" src="./promo.ts"></script>
   </body>
 </html>

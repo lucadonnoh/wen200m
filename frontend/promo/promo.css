@@ -7,27 +7,45 @@ html, body { margin: 0; background: #fff; }
 #h1 .l1, #h1 .l2 { display: block; }
 #h1 .goal { color: transparent; -webkit-text-stroke: 2px var(--ink); }
 .captions { position: absolute; left: 64px; top: 286px; width: 960px; height: 40px; }
-.cap { position: absolute; left: 0; top: 0; margin: 0; font-size: 27px; font-weight: 560; color: var(--blue); opacity: 0; }
+.cap { position: absolute; left: 0; top: 0; margin: 0; font-size: 27px; font-weight: 560; color: var(--blue); visibility: hidden; }
 .tuner { position: absolute; left: 64px; top: 352px; width: 952px; margin: 0; padding: 0; border: 0; }
 .pick { position: absolute; left: 64px; top: 640px; width: 952px; display: flex; align-items: baseline; gap: 22px; font-size: 50px; font-weight: 800; font-stretch: 118%; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pick .time { font-weight: 800; }
 .pick .slot { margin-left: auto; font-size: 22px; font-weight: 600; font-stretch: 100%; color: var(--muted); letter-spacing: 0; }
-.board { position: absolute; left: 64px; top: 760px; width: 952px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.board { position: absolute; left: 64px; top: 760px; width: 952px; display: grid; grid-template-columns: 1fr; }
 .board > div { border-top: 3px solid var(--ink); padding-top: 14px; display: flex; flex-direction: column; }
 .board small { font-size: 22px; font-weight: 600; color: var(--muted); }
 .board b { font-size: 96px; line-height: 1; font-weight: 820; font-stretch: 112%; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.board span { font-size: 24px; font-weight: 700; margin-top: 6px; }
+.board > div > span { font-size: 24px; font-weight: 700; margin-top: 6px; }
 .pot b { transform: scale(calc(1 + 0.08 * var(--bump, 0))); transform-origin: left center; color: var(--ink); }
 .price.hot b { color: var(--red); }
-.ticket { position: absolute; left: 0; top: 0; width: 320px; padding: 22px 24px 26px; border-radius: 16px; background: var(--blue); color: var(--on-blue); opacity: 0; box-shadow: 10px 12px 0 rgba(38, 51, 245, 0.18); }
+.ticket { position: absolute; left: 0; top: 0; width: 320px; padding: 22px 24px 26px; border-radius: 16px; background: var(--blue); color: var(--on-blue); visibility: hidden; box-shadow: 10px 12px 0 rgba(38, 51, 245, 0.18); z-index: 3; }
 .tk-h { display: flex; justify-content: space-between; font-size: 16px; font-weight: 650; opacity: 0.8; }
 .tk-d { margin-top: 18px; font-size: 60px; font-weight: 820; font-stretch: 125%; letter-spacing: -0.03em; line-height: 0.95; }
 .tk-t { margin-top: 10px; font-size: 19px; font-weight: 600; opacity: 0.9; }
-.mini { position: absolute; left: 0; top: 0; width: 74px; height: 46px; border-radius: 7px; background: var(--blue); opacity: 0; box-shadow: inset 0 -9px 0 rgba(255, 255, 255, 0.22); }
-.end { position: absolute; inset: 0; background: var(--paper); opacity: 0; padding: 150px 64px 0; }
+.mini { position: absolute; left: 0; top: 0; width: 74px; height: 46px; border-radius: 7px; background: var(--blue); visibility: hidden; box-shadow: inset 0 -9px 0 rgba(255, 255, 255, 0.22); z-index: 3; }
+.end { position: absolute; inset: 0; background: var(--paper); visibility: hidden; padding: 150px 64px 0; z-index: 5; }
+.end-lines b, .end p, .end-brand { visibility: hidden; }
 .end-lines b { display: block; font-size: 128px; line-height: 1.02; font-weight: 820; font-stretch: 122%; letter-spacing: -0.035em; }
 .end-lines b:nth-child(2) { color: transparent; -webkit-text-stroke: 3px var(--ink); }
 .end-lines b:nth-child(3) { color: var(--blue); }
 .end p { margin: 46px 0 0; font-size: 32px; line-height: 1.35; font-weight: 560; color: var(--muted); max-width: 900px; }
 .end-brand { position: absolute; left: 64px; bottom: 74px; display: flex; align-items: center; gap: 16px; font-size: 44px; font-weight: 760; font-stretch: 115%; }
 .end-brand img { width: 64px; height: 64px; border-radius: 15px; }
+
+/* The block clock: the vote strip runs along the bottom all the way through (over the end card too),
+   one block per beat, and the block number ticks top right. */
+.votes { position: absolute; left: 64px; right: 64px; bottom: 34px; height: 30px; display: flex; gap: 2px; z-index: 6; }
+.votes::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--rule); }
+.votes i { position: relative; flex: 1; visibility: hidden; }
+.votes i::after { content: ""; position: absolute; left: 0; right: 0; border-radius: 1px; }
+.votes i.up::after { bottom: 50%; height: calc(var(--s) * 50%); background: var(--red); }
+.votes i.down::after { top: 50%; height: calc(var(--s) * 50%); background: var(--ink); opacity: 0.45; }
+.block { position: absolute; right: 64px; top: 62px; font-size: 22px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+#tunerbox, .pick, .board > div { visibility: hidden; }
+/* Odometer wheels: a column of digits behind a one-digit window. */
+.board b { display: flex; height: 1em; overflow: hidden; }
+.odo-wheel { display: inline-block; height: 1em; overflow: hidden; }
+.odo-wheel > span { display: block; line-height: 1; }
+.dot { display: inline-block; }
+.end-brand { bottom: 110px; }
