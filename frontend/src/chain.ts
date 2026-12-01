@@ -333,8 +333,8 @@ export class CrossingWatch {
   }
 
   /** The earliest qualifying block in the window, or null. `tip` is the latest block number and
-   *  `tipGasLimit` its gas limit. */
-  async scan(tip: bigint, tipGasLimit: bigint): Promise<Crossing | null> {
+   *  `tipGasLimit` its gas limit. After a proof only earlier blocks matter: `upTo` stops there. */
+  async scan(tip: bigint, tipGasLimit: bigint, upTo: bigint = tip): Promise<Crossing | null> {
     const floor = tip > HISTORY_WINDOW ? tip - HISTORY_WINDOW : 0n;
     // The skips trust the gas limit rule. If the tip climbed faster than it allows (anvil's
     // setBlockGasLimit does), stop skipping and read again what was skipped since the last block read.
@@ -352,9 +352,10 @@ export class CrossingWatch {
         this.cursor = floor;
         this.anchor = null;
       }
+      const end = upTo < tip ? upTo : tip;
       for (;;) {
         const cursor: bigint = this.cursor;
-        if (cursor > tip) break;
+        if (cursor > end) break;
         const skip = this.anchor && this.skipping ? this.anchor.number + blocksBelow(this.anchor.gasLimit, this.threshold) : -1n;
         if (cursor <= skip) {
           this.cursor = skip + 1n;
@@ -365,7 +366,7 @@ export class CrossingWatch {
         const dense = !this.skipping || (this.anchor !== null && blocksBelow(this.anchor.gasLimit, this.threshold) < DENSE);
         const from: bigint = cursor;
         const size = dense ? SCAN_CHUNK : 1n;
-        const to: bigint = from + size - 1n < tip ? from + size - 1n : tip;
+        const to: bigint = from + size - 1n < end ? from + size - 1n : end;
         const numbers = Array.from({ length: Number(to - from + 1n) }, (_, i) => from + BigInt(i));
         const blocks = await Promise.all(numbers.map((blockNumber) => this.client.getBlock({ blockNumber })));
         if (this.skipping && this.anchor && Number(blocks[0].gasLimit) > this.most(this.anchor, blocks[0].number)) {

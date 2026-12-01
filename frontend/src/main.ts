@@ -113,6 +113,7 @@ const S = {
   // The market: live Seaport listings (ETH) and offers (WETH) on our tickets.
   market: [] as MarketOrder[],
   myOrders: [] as MyOrder[], // every open order of yours, fillable now or not, so you can cancel it
+  marketOk: false, // the last read of the market (and so of myOrders) succeeded
   seenOrders: null as Set<string> | null, // orders already announced
   form: null as "sell" | "offer" | null, // the trade form open under the dial
   tradeInput: "", // what's typed in it, kept across redraws
@@ -159,6 +160,7 @@ function crossedUnproven(live: Live, st: Statics): boolean {
 }
 
 let scanning = false;
+let scannedOnce = false; // a full scan of the provable window has completed at least once
 let quickFound = false; // S.crossing came from quickCrossing, not (yet) from a full scan
 let quickRunning = false;
 
@@ -189,7 +191,10 @@ async function scanCrossing(live: Live, st: Statics) {
   scanning = true;
   try {
     crossingWatch ??= new CrossingWatch(client, st.threshold, st.startTime, st.deadline);
-    const scanned = await crossingWatch.scan(live.blockNumber, live.gasLimit);
+    // After a proof only an earlier block can matter: don't read past it.
+    const upTo = live.crossingTime !== 0n && live.crossingBlock > 0n ? live.crossingBlock - 1n : live.blockNumber;
+    const scanned = await crossingWatch.scan(live.blockNumber, live.gasLimit, upTo);
+    scannedOnce = true;
     // This scan may have started before the quick answer came in (and not seen its blocks yet):
     // keep that answer unless the scan found an earlier block. The next scan is the authority.
     let found = scanned;
@@ -226,7 +231,8 @@ async function readPool() {
 
     if (live.finalized) S.crossing = null;
     else {
-      if (!S.crossing && live.gasLimit >= st.threshold) void quickCrossing(live, st);
+      // (Past the deadline no block can count, so there's nothing to look for.)
+      if (!S.crossing && live.gasLimit >= st.threshold && live.blockTime < st.deadline) void quickCrossing(live, st);
       void scanCrossing(live, st); // in the background: the first scan can take a while
     }
 
@@ -239,9 +245,12 @@ async function readPool() {
         await market.check(live.blockTime, (id) => index.tickets.get(id)?.owner ?? null, { canMove: canMove(), show: tradable() }, S.account);
         S.market = market.live;
         S.myOrders = market.mine;
+        S.marketOk = true;
         announceOrders();
       } catch {
-        // The market is extra: if reading it fails, the game still works. Try again next time.
+        // The market is extra: if reading it fails, the game still works. Trades wait for a good
+        // read (they rely on knowing your open orders); try again next time.
+        S.marketOk = false;
       }
     }
 
@@ -501,7 +510,27 @@ function shareLink(guess: number): string {
 
 /** Checked again right before the wallet opens: a ticket bought once a 200M block is on chain
  *  can't win, and its money stays in the pot. */
+/** Before a buy: the page must have looked through the provable window for a 200M block at least
+ *  once (a fresh page may still be reading it). Waits up to a minute. */
+async function crossingChecked(key: string): Promise<boolean> {
+  for (let i = 0; !scannedOnce; i++) {
+    if (i === 0) {
+      S.notes.set(key, "Checking the chain for a 200M block first…");
+      render();
+    }
+    if (i >= 240) {
+      S.notes.delete(key);
+      fail(key, "Couldn't finish checking the chain for a 200M block, so nothing was sent. Try again in a moment.");
+      return false;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  if (S.notes.get(key)?.startsWith("Checking the chain")) S.notes.delete(key);
+  return true;
+}
+
 function stillSelling(live: Live) {
+  if (!scannedOnce) throw new Error("The page is still checking the chain for a 200M block. Try again in a moment.");
   if (crossedUnproven(live, S.statics!)) throw new Error("A 200M block is already on chain, so a ticket bought now can't win. Sales are closed.");
   if (!live.salesOpen) throw new Error("Ticket sales are closed.");
 }
@@ -511,6 +540,7 @@ async function buy() {
   if (S.cart.length) return buyCart();
   // The button carries no slot (see renderPick): it buys whatever is under the needle.
   if (dialSettling()) return void fail("buy", "Wait for the dial to stop, then press Buy.");
+  if (!(await crossingChecked("buy"))) return;
   const st = S.statics!;
   const picked = pickedGuess();
   const slot = pickedSlot();
@@ -533,6 +563,7 @@ async function buy() {
 
 /** Every slot in the cart, in one transaction (all or nothing; the contract refunds any excess). */
 async function buyCart() {
+  if (!(await crossingChecked("buy"))) return;
   S.notes.delete("cart"); // an older note; pruning now says what this purchase dropped
   pruneCart();
   const slots = [...S.cart];
@@ -565,24 +596,26 @@ async function buyCart() {
 /** Null if part of the read failed: a gap must not pass for "not late". */
 async function lateTickets(): Promise<{ late: bigint[]; slots: bigint[] } | null> {
   const all = tickets();
-  if (!all.length) return { late: [], slots: [] };
+  const at = S.live?.crossingBlock ?? 0n;
+  if (!all.length || at === 0n) return { late: [], slots: [] };
+  // Late means bought at or after the proven block's time. Block times only go up, so that's a
+  // purchase in that block or later; the contract is asked only about the few just before it (a
+  // local test chain can stamp neighbouring blocks with the same second).
+  const sure = all.filter((t) => t.block >= at);
+  const edge = all.filter((t) => t.block < at && t.block + 3n >= at);
+  const lateSlots = (ids: bigint[]) => ids.filter((id) => id < 1n << 64n);
   const r = await client.multicall({
     multicallAddress: MULTICALL3,
     allowFailure: true,
-    contracts: all.flatMap((t) => [
-      { address: POOL!, abi: poolAbi, functionName: "isLate", args: [t.id] } as const,
-      { address: POOL!, abi: poolAbi, functionName: "voided", args: [t.id] } as const,
-    ]),
+    contracts: [
+      ...edge.map((t) => ({ address: POOL!, abi: poolAbi, functionName: "isLate", args: [t.id] }) as const),
+      ...lateSlots([...sure, ...edge].map((t) => t.id)).map((id) => ({ address: POOL!, abi: poolAbi, functionName: "voided", args: [id] }) as const),
+    ],
   });
   if (r.some((x) => x.status !== "success")) return null;
-  const late: bigint[] = [];
-  const slots: bigint[] = [];
-  all.forEach((t, i) => {
-    if (r[2 * i].result !== true) return;
-    late.push(t.id);
-    if (t.id < 1n << 64n && r[2 * i + 1].result === false) slots.push(t.id);
-  });
-  return { late, slots };
+  const late = [...sure.map((t) => t.id), ...edge.filter((_, i) => r[i].result === true).map((t) => t.id)];
+  const voided = new Map(lateSlots([...sure, ...edge].map((t) => t.id)).map((id, i) => [id, r[edge.length + i].result === true]));
+  return { late, slots: lateSlots(late).filter((id) => !voided.get(id)) };
 }
 
 // finalize() steps past each late slot above the moment, at ~3-6k gas apiece: a pile of thousands
@@ -611,7 +644,12 @@ async function voidLate() {
 async function prove() {
   const c = S.crossing;
   if (!c) return;
-  await run("prove", "200M block proven.", async (account) => {
+  // Which block the pool recorded (normally the one shown; the current one if it fell back).
+  const done = (receipt: TransactionReceipt) => {
+    const ev = parseEventLogs({ abi: poolAbi, eventName: "CrossingProven", logs: receipt.logs })[0];
+    return ev ? `Block ${ev.args.blockNumber} proven as the 200M block.` : "200M block proven.";
+  };
+  await run("prove", done, async (account) => {
     // The pool checks the header against the hash of a past block: the newest block isn't one yet.
     for (let i = 0; (await client.getBlockNumber({ cacheTime: 0 })) <= c.number; i++) {
       if (i === 15) throw new Error("That block is still the newest one. It can be proven from the next block on: try again in a few seconds.");
@@ -625,9 +663,12 @@ async function prove() {
     } catch (e) {
       // A fork may add header fields this page can't rebuild yet. If the current block is at 200M
       // too, the pool can record that one instead (later than the first, but an earlier proof
-      // can still replace it).
+      // can still replace it). Any other failure (the RPC, say) just fails.
+      if (!(e instanceof Error && e.message.startsWith("Couldn't rebuild this block's header"))) throw e;
       const live = await readLive(client, POOL!);
       if (live.gasLimit < S.statics!.threshold) throw e;
+      S.notes.set("prove", `Block ${c.number}'s header can't be rebuilt here, so the pool will record the block your transaction lands in instead (an earlier proof can still replace it).`);
+      render();
     }
     if (!header) {
       const { request } = await client.simulateContract({ account, address: POOL!, abi: poolAbi, functionName: "proveCrossingNow" });
@@ -1699,16 +1740,24 @@ function cancelStep(orders: MarketOrder[], note: string) {
   };
 }
 
-/** Your open listings of a ticket, live or not. One you can't fill now (you sold the ticket, or
- *  Seaport lost its approval) comes back the moment that changes, at its old price. */
-function myListingsOf(id: bigint): MarketOrder[] {
-  return S.myOrders.filter((o) => o.kind === "listing" && o.tokenId === id);
+/** Your open orders on a ticket, listings and offers, live or not. When the ticket changes hands,
+ *  one that can't fill now can come back at its old price (an old listing once the slot is yours
+ *  again; an old offer once you've sold it), so any flow that moves the slot cancels them first. */
+function myOrdersOn(id: bigint): MarketOrder[] {
+  return S.myOrders.filter((o) => o.tokenId === id);
 }
 
 /** When an order's ticket is, for a person: "Feb 3, 2027, 04:05:11 UTC". */
 function orderWhen(o: MarketOrder): string {
   const t = index?.tickets.get(o.tokenId);
   return t ? guessLabel(t) : `slot ${o.tokenId.toLocaleString("en-US")}`;
+}
+
+/** Trades act on your open orders (cancelling or refusing to revive them): they need a fresh read. */
+function marketReady(): boolean {
+  if (S.marketOk) return true;
+  fail("trade", "Couldn't read the market just now, so your older orders can't be checked. Nothing was sent; try again in a moment.");
+  return false;
 }
 
 const PAUSED = "Trading is paused here: a 200M block is on chain and the result is all but known. Cancel your open orders, under “Your open orders”.";
@@ -1721,9 +1770,10 @@ async function listForSale() {
   if (slot === null) return;
   if (!isMe(slotOwner(slot) ?? "")) return fail("trade", "Only the slot's owner can list it.");
   if (!price) return fail("trade", "Enter a price in ETH.");
-  const old = myListingsOf(BigInt(slot));
+  if (!marketReady()) return;
+  const old = myOrdersOn(BigInt(slot));
   await runSteps("list", `Listed for ${moneyText(price)}. Anyone can buy it now; cancel any time.`, [
-    ...(old.length ? [cancelStep(old, "Cancelling your old listing of this slot")] : []),
+    ...(old.length ? [cancelStep(old, "Cancelling your older orders on this slot")] : []),
     { note: "Letting Seaport move your ticket when it sells", send: (a: Address) => approveSeaport(a, new Set(old.map((o) => o.hash))) },
     {
       note: "Posting the listing",
@@ -1744,8 +1794,12 @@ async function makeOffer() {
   if (slot === null) return;
   if (isMe(slotOwner(slot) ?? "")) return fail("trade", "That's your own slot.");
   if (!amount) return fail("trade", "Enter an amount in ETH.");
+  if (!marketReady()) return;
+  // Your older orders on this slot go first (an old offer here would double up with this one).
+  const old = myOrdersOn(BigInt(slot));
+  const gone = new Set(old.map((o) => o.hash));
   // Adding WETH or allowance brings back any old offer of yours that stopped for lack of them.
-  const starved = S.myOrders.filter((o) => o.kind === "offer" && o.dormant === "not enough WETH");
+  const starved = S.myOrders.filter((o) => o.kind === "offer" && o.dormant === "not enough WETH" && !gone.has(o.hash));
   if (starved.length) {
     return fail(
       "trade",
@@ -1754,8 +1808,9 @@ async function makeOffer() {
   }
   // WETH stays in your wallet; Seaport only takes it if the owner accepts. Every open offer of yours
   // needs its amount within the allowance.
-  const committed = S.myOrders.filter((o) => o.kind === "offer").reduce((n, o) => n + o.price, 0n);
-  await runSteps("offer", `Offer of ${moneyText(amount)} posted. The owner can accept it; cancel any time.`, [
+  const committed = S.myOrders.filter((o) => o.kind === "offer" && !gone.has(o.hash)).reduce((n, o) => n + o.price, 0n);
+  await runSteps("offer", `Offer of ${moneyText(amount, "WETH")} posted. The owner can accept it; cancel any time.`, [
+    ...(old.length ? [cancelStep(old, "Cancelling your older orders on this slot")] : []),
     {
       // Seaport reserves nothing: each open offer needs its WETH in the wallet, or the first one
       // accepted starves the rest. So this tops up to all of them.
@@ -1792,10 +1847,12 @@ async function fillListing(hash: string) {
   const o = S.market.find((x) => x.hash === hash);
   if (!o) return fail("trade", "That listing is gone.");
   if (isMe(o.maker)) return fail("trade", "That's your own listing.");
-  // An old listing of yours for this same slot would come back the moment it's yours again.
-  const old = myListingsOf(o.tokenId);
+  if (!marketReady()) return;
+  // Your older orders on this slot (an old listing would come back once it's yours; an old offer
+  // would let the slot be sold back to you) go first.
+  const old = myOrdersOn(o.tokenId);
   await runSteps(`fill:${hash}`, `Bought for ${moneyText(o.price)}. The slot is yours.`, [
-    ...(old.length ? [cancelStep(old, "Cancelling your old listing of this slot first (it would come back once the slot is yours)")] : []),
+    ...(old.length ? [cancelStep(old, "Cancelling your older orders on this slot first")] : []),
     {
       note: "Buying",
       send: async (account) => {
@@ -1810,8 +1867,9 @@ async function acceptOffer(hash: string) {
   if (!tradable()) return fail("trade", PAUSED);
   const o = S.market.find((x) => x.hash === hash);
   if (!o) return fail("trade", "That offer is gone.");
-  // Your listings of this slot would outlive the sale, and come back if the slot ever came back.
-  const old = myListingsOf(o.tokenId);
+  if (!marketReady()) return;
+  // Your orders on this slot would outlive the sale, and come back if the slot ever came back.
+  const old = myOrdersOn(o.tokenId);
   await runSteps(`accept:${hash}`, `Sold for ${moneyText(o.price, "WETH")}.`, [
     {
       // Before any transaction: a stale offer would waste them.
@@ -1828,7 +1886,7 @@ async function acceptOffer(hash: string) {
         return null;
       },
     },
-    ...(old.length ? [cancelStep(old, "Cancelling your listing of this slot")] : []),
+    ...(old.length ? [cancelStep(old, "Cancelling your other orders on this slot")] : []),
     { note: "Letting Seaport move your ticket", send: (a: Address) => approveSeaport(a, new Set(old.map((x) => x.hash))) },
     {
       note: "Accepting the offer",

@@ -1,0 +1,83 @@
+No files changed, compilation skipped
+Script ran successfully.
+
+== Logs ==
+  Verifying MomentPool at 0x7e9Abf489e299ad6a2c9810A83199eb1ED4439b1
+    chain id 1 block 26534874
+  
+  1. bytecode
+    runtime code size 18269
+    runtime codehash 0x5dbbc71ec8a7c963ffb6844f61ee358e5b6d5a28d49acbb6c5dde183e5ae0948
+    ok    runtime code == fresh build of this checkout with the pool's own config (immutables included)
+    ok    runtime code size == artifact deployedBytecode size
+    bytes filled in for immutables: 159
+    ok    code differs from the artifact only at immutable placeholders
+  
+  2. parameters
+    ok    threshold
+    ok    genesisTime (beacon genesis)
+    ok    slotSeconds
+    ok    deadline (2027-08-31 00:00 UTC; +1s off mainnet if on the grid)
+    ok    minHorizon (7 days)
+    ok    doublingPeriod (7 days)
+    ok    basePrice (0.0005 ETH)
+    ok    capTime (2027-01-30 00:00 UTC)
+    ok    FINALIZATION_DELAY (24h)
+    ok    NO_PROOF_DELAY (30h)
+    ok    LATER_BASE (2^64)
+    ok    name == "wen 200M?"
+    ok    symbol == "WEN200M"
+    startTime 1796123363 = 2026-12-01 11:09:23 UTC
+    deadline  1819670400 = 2027-08-31 00:00:00 UTC
+    ok    genesis < startTime < capTime
+    ok    startTime is not in the future
+    ok    startTime on or after 2026-11-01 (mainnet sanity)
+    ok    maxPrice == basePrice * 2^((capTime - startTime) / 7d), exact
+    maxPrice (gwei) 181650495
+    ok    basePrice < maxPrice < 1 ETH
+    ok    price() at this block matches the curve
+    price now (gwei) 500006
+    ok    slotTime(0) == genesis
+    ok    slotTime(1e6) == genesis + 12e6
+    ok    first slot is at or before startTime
+    ok    last slot of the season is before the deadline
+    ok    the slot after it is past the deadline
+    slots in season 1962254
+    ok    deadline is off the slot grid
+    ok    mainnet deadline is 1s past a slot
+  
+  3. initial state (EXPECT_FRESH)
+    ok    ticketsSold == 0
+    ok    laterSold == 0
+    ok    ETH balance == 0
+    ok    no crossing (crossingTime)
+    ok    no crossing (crossingBlock)
+    ok    finalizeAt unset
+    ok    not finalized
+    ok    target unset
+    ok    bestDistance unset
+    ok    winnerCount == 0
+    ok    payout == 0
+    ok    no winners
+    ok    laterCounted == 0
+    ok    winning slots unset
+    ok    salesOpen()
+    ok    price() within 1% of basePrice
+    ok    a slot a week out is not taken
+    ok    no "not before" ticket #1
+    ok    ownerOf(unsold slot) reverts
+    ok    ERC-721 interface
+    ok    ERC-721 metadata interface
+  
+  4. environment
+    ok    EIP-2935 history contract has the expected code
+    block gas limit 60000000
+    ok    block gas limit < 99% of the threshold
+  
+  5. deploy block
+    ok    no code at POOL the block before DEPLOY_BLOCK
+    ok    code at POOL in DEPLOY_BLOCK
+    deploy block time 1796123375 = 2026-12-01 11:09:35 UTC
+    ok    startTime within an hour before the deploy block
+  
+  ALL CHECKS PASSED: 55

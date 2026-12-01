@@ -7,6 +7,16 @@ timestamp. All ticket money goes into one pot, and **the guess closest to the re
 There is no oracle, admin, upgrade path or market maker. The moment is proven with block headers
 that the contract checks against Ethereum's own block hashes.
 
+## Deployment (Ethereum mainnet)
+
+| | |
+|---|---|
+| Site | [gaslimit.fun](https://gaslimit.fun) |
+| `MomentPool` | [`0x7e9Abf489e299ad6a2c9810A83199eb1ED4439b1`](https://etherscan.io/address/0x7e9Abf489e299ad6a2c9810A83199eb1ED4439b1) |
+| Deployed | block 26534874, tx [`0xe3e440b9…4e72ad`](https://etherscan.io/tx/0xe3e440b9b917c6f8810faa2ba9039104320392f27d20698fb1f8a9f34d4e72ad), tag `v1.0.0` |
+| Source | verified on [Sourcify](https://repo.sourcify.dev/1/0x7e9Abf489e299ad6a2c9810A83199eb1ED4439b1) (exact match) and Etherscan |
+| Checks | `script/VerifyDeployment.s.sol`: all 55 passed ([`verify-mainnet.txt`](verify-mainnet.txt)); deploy record in `broadcast/DeployMomentPool.s.sol/1/run-latest.json` |
+
 ## Rules (launch config, `script/DeployMomentPool.s.sol`)
 
 | | |

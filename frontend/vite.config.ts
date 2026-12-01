@@ -18,7 +18,7 @@ function csp(): Plugin {
   const test = !!process.env.ALLOW_TEST_BUILD; // a local build may talk to anvil over http
   const policy = [
     "default-src 'self'",
-    "script-src 'self' https://cdn.jsdelivr.net",
+    "script-src 'self' https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.10.0/dist/index.umd.js",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
     "font-src 'self' data:",
@@ -42,8 +42,8 @@ export default defineConfig(({ command, mode }) => {
     const env = loadEnv(mode, process.cwd(), "VITE_");
     const problems = [
       env.VITE_CHAIN_ID && env.VITE_CHAIN_ID !== "1" && `VITE_CHAIN_ID is ${env.VITE_CHAIN_ID}, not 1`,
-      !env.VITE_POOL_ADDRESS && "VITE_POOL_ADDRESS is missing",
-      !env.VITE_DEPLOY_BLOCK && "VITE_DEPLOY_BLOCK is missing",
+      !/^0x[0-9a-fA-F]{40}$/.test(env.VITE_POOL_ADDRESS ?? "") && `VITE_POOL_ADDRESS is ${env.VITE_POOL_ADDRESS || "missing"}, not an address`,
+      !(Number(env.VITE_DEPLOY_BLOCK) > 0) && `VITE_DEPLOY_BLOCK is ${env.VITE_DEPLOY_BLOCK || "missing"}, not a block number`,
       // A same-origin path only works if this site serves it (functions/rpc.ts on Cloudflare Pages).
       ...[env.VITE_RPC_URL, env.VITE_MAINNET_RPC_URL]
         .flatMap((v) => (v ?? "").split(",").map((u) => u.trim()))
@@ -51,6 +51,8 @@ export default defineConfig(({ command, mode }) => {
         .map((u) => `${u} is a dev-server proxy path`),
     ].filter(Boolean);
     if (problems.length) throw new Error(`Not a mainnet build: ${problems.join("; ")}. Set them (e.g. in .env.production.local), or ALLOW_TEST_BUILD=1.`);
+    // Say what goes in, so a stray value from .env.local can't ship unseen.
+    console.log(`Mainnet build: pool ${env.VITE_POOL_ADDRESS}, deploy block ${env.VITE_DEPLOY_BLOCK}, RPCs ${env.VITE_RPC_URL || "the public defaults"}, WalletConnect ${env.VITE_WALLETCONNECT_PROJECT_ID ?? "the default project"}`);
   }
   return {
     // Relative asset paths, so the page also works from a subpath (an IPFS gateway's /ipfs/<cid>/).

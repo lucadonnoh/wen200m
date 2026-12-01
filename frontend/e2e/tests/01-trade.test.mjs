@@ -336,7 +336,7 @@ describe("buying and trading through the page", () => {
     const [w0, al0] = await Promise.all([weth("balanceOf", [ACCOUNTS.carol]), weth("allowance", [ACCOUNTS.carol, SEAPORT])]);
     const n0 = wallet.sent().length;
     await page.locator("#trade-form button", { hasText: "Post offer" }).click();
-    await waitFeedback(page, new RegExp(`Offer of ${ethRe("0.02")} posted`));
+    await waitFeedback(page, new RegExp(`Offer of ${ethRe("0.02").replace("ETH", "WETH")} posted`));
     const sends = lastSends(wallet, n0);
     const names = sends.map((s) => decodeCall(s.params[0]).functionName);
     const expected = [...(w0 < amount ? ["deposit"] : []), ...(al0 < amount ? ["approve"] : []), "validate"];
@@ -414,7 +414,7 @@ describe("buying and trading through the page", () => {
     await c.page.locator("#trade-amount").fill("0.001");
     n0 = c.wallet.sent().length;
     await c.page.locator("#trade-form button", { hasText: "Post offer" }).click();
-    await waitFeedback(c.page, new RegExp(`Offer of ${ethRe("0.001")} posted`));
+    await waitFeedback(c.page, new RegExp(`Offer of ${ethRe("0.001").replace("ETH", "WETH")} posted`));
     const offer = await postedOrder(lastSends(c.wallet, n0).at(-1).result);
     await c.page.waitForFunction(() => [...document.querySelectorAll("#ballot-action button")].some((b) => b.textContent === "Cancel offer"), null, { timeout: 15_000 });
     const w0 = await weth("balanceOf", [ACCOUNTS.carol]);
