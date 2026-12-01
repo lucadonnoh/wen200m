@@ -48,6 +48,7 @@ const STALE_SECONDS = Number(env.STALE_SECONDS ?? 180); // 0 disables
 const APPROACH_PCTS = (env.APPROACH_PCTS ?? "90,95,98,99,99.5").split(",").map(Number);
 const WEBHOOK_URL = env.WEBHOOK_URL ?? "";
 const WEBHOOK_FORMAT = env.WEBHOOK_FORMAT ?? "json"; // discord | slack | ntfy | json
+const WEBHOOK_TOKEN = env.WEBHOOK_TOKEN ?? ""; // sent as "Authorization: Bearer …" (e.g. a self-hosted ntfy with auth)
 const NOTIFY_INFO = env.NOTIFY_INFO === "1"; // also send info-level events to the webhook
 
 const HISTORY_WINDOW = 8191n; // EIP-2935 serves the last 8191 block hashes (~27.3h at 12s)
@@ -202,6 +203,7 @@ async function notify(state, level, key, message, { remind = false } = {}) {
       const body = WEBHOOK_FORMAT === "discord" ? { content: text } : WEBHOOK_FORMAT === "slack" ? { text } : { level, key, message, pool: POOL };
       init = { body: JSON.stringify(body), headers: { "content-type": "application/json" } };
     }
+    if (WEBHOOK_TOKEN) init.headers.Authorization = `Bearer ${WEBHOOK_TOKEN}`;
     const res = await fetch(WEBHOOK_URL, { method: "POST", ...init, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) console.error(`webhook HTTP ${res.status}`);
   } catch (e) {

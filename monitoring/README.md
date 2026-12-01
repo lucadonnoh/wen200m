@@ -55,6 +55,7 @@ the script (git-ignored). Delete it to rebuild from scratch.
 | `POOL`, `DEPLOY_BLOCK` | required | |
 | `WEBHOOK_URL` | none | where warn and critical alerts are POSTed |
 | `WEBHOOK_FORMAT` | `json` | `discord` (`{content}`), `slack` (`{text}`), `ntfy` (plain text with Title/Priority headers), `json` (`{level,key,message,pool}`) |
+| `WEBHOOK_TOKEN` | none | sent as `Authorization: Bearer …`, for a self-hosted ntfy with auth (`tk_…`) |
 | `NOTIFY_INFO` | off | `1` also sends info-level events to the webhook |
 | `POLL_SECONDS` | 12 | |
 | `REMIND_MINUTES` | 30 | critical alerts repeat this often while they hold |
