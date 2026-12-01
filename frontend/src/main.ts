@@ -464,6 +464,7 @@ function onTune(t: number) {
   S.form = null;
   S.pick = pick;
   pickedAt = performance.now();
+  for (const b of document.querySelectorAll<HTMLElement>(".tk-slot")) b.classList.toggle("on", typeof pick === "number" && b.dataset.slot === String(pick));
   S.errors.delete("buy");
   S.notes.delete("buy");
   renderPick();
@@ -1659,7 +1660,9 @@ function trade(id: bigint, owner: Address): { buttons: string; price: string } {
 function tradeForm(): string {
   if (!S.form) return "";
   const sell = S.form === "sell";
-  const hint = sell ? "No fees. Buyers pay in ETH, straight to you." : "Paid in WETH from your wallet, only if the owner accepts.";
+  const which = pickedSlot();
+  const slot = which === null ? "" : `Slot ${which.toLocaleString("en-US")}, ${f.utc(slotTime(which))}. `;
+  const hint = sell ? `${slot}No fees. Buyers pay in ETH, straight to you.` : `${slot}Paid in WETH from your wallet, only if the owner accepts.`;
   const btn = sell ? action("list", "List for sale", "Listing…") : action("offer", "Post offer", "Posting…");
   return `<div class="trade-form"><label><input id="trade-amount" type="number" inputmode="decimal" min="0" step="0.0001" placeholder="0.01" value="${f.esc(S.tradeInput)}" aria-label="${sell ? "Price" : "Offer"} in ETH"><span class="unit">ETH</span><span id="trade-usd"></span></label>${btn}<p>${hint}</p></div>`;
 }
@@ -2254,11 +2257,27 @@ function renderMine() {
     const date = new Date(g * 1000);
     const big = later ? "Not before" : date.toLocaleString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     const lastT = Number(deck[deck.length - 1].guess);
-    const small = later ? f.day(g) : `${date.getUTCFullYear()}, ${f.clock(g)}${deck.length > 1 ? `–${f.clock(lastT)}` : ""} UTC`;
+    // A deck's span: "17:38:23–21:54:23" within a day, "17:38:23 – Mar 22, 02:10:23" across days.
+    const span = deck.length < 2 ? "" : dayOf(lastT) === dayOf(g) ? `–${f.clock(lastT)}` : ` – ${f.day(lastT).replace(/, \d{4}$/, "")}, ${f.clock(lastT)}`;
+    const small = later ? f.day(g) : `${date.getUTCFullYear()}, ${f.clock(g)}${span} UTC`;
     const name = deck.length > 1 ? `${deck.length} slots` : later ? `not before #${(t.id - (1n << 64n)).toString()}` : `slot ${t.id.toLocaleString("en-US")}`;
     const inWindow = cm && w && (w.from === null || cm.ts >= w.from) && (w.to === null || cm.ts < w.to);
     const fresh = !reduce && seenMine !== null && deck.some((x) => !seenMine!.has(x.id));
 
+    // A deck holds several slots: list them, so each one can be put under the dial (to sell it, or
+    // see its offers). The one under the dial is highlighted.
+    const here = pickedSlot();
+    const slotsRow =
+      deck.length > 1
+        ? `<div class="tk-slots" role="group" aria-label="The slots in this window">${deck
+            .map((x) => {
+              const at = Number(x.guess);
+              const when = `${dayOf(at) === dayOf(g) ? "" : `${f.day(at).replace(/, \d{4}$/, "")}, `}${f.clock(at)}`;
+              const listed = listingOf(x.id) ? `<small>listed</small>` : "";
+              return `<button type="button" class="tk-slot${here !== null && BigInt(here) === x.id ? " on" : ""}" data-slot="${x.id}" data-act="tune:${at}" aria-label="Show slot ${x.id.toLocaleString("en-US")}, ${f.esc(f.utc(at))}, on the dial">${when}${listed}</button>`;
+            })
+            .join("")}</div>`
+        : "";
     let foot: string;
     const late = deck.length === 1 && S.late.includes(t.id);
     if (late) {
@@ -2272,7 +2291,7 @@ function renderMine() {
     } else {
       const bid = deck.length === 1 ? bestOfferOf(t.id) : undefined;
       const accept = bid && !isMe(bid.maker) ? action(`accept:${bid.hash}`, `Accept ${f.ethNum(bid.price)} WETH`, "Accepting…") : "";
-      foot = `<span class="tk-len"><small>window</small><b>${w ? f.duration(w.len) + (w.to === null ? "+" : "") : "?"}</b></span>${accept || barcode(t.id)}`;
+      foot = `${slotsRow}<span class="tk-len"><small>window</small><b>${w ? f.duration(w.len) + (w.to === null ? "+" : "") : "?"}</b></span>${accept || barcode(t.id)}`;
     }
     const listed = deck.length === 1 ? listingOf(t.id) : undefined;
     const sticker = listed ? `<span class="tk-sticker"><span><small>LISTED</small>${f.ethNum(listed.price)} ETH</span></span>` : "";
@@ -2336,10 +2355,16 @@ function renderBoard() {
   allEl.innerHTML = `<h2>All guesses <span class="count">${all.length}</span></h2><div class="scroll"><table><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
+// Footer marks, in the page's ink: GitHub's (Simple Icons, CC0) and Etherscan's own logo.
+const GITHUB_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>`;
+const ETHERSCAN_ICON = `<svg viewBox="0 0 123 123" aria-hidden="true"><path fill="currentColor" d="M25.79 58.4149C25.7901 57.7357 25.9244 57.0633 26.1851 56.4361C26.4458 55.809 26.8278 55.2396 27.3092 54.7605C27.7907 54.2814 28.3619 53.9021 28.9903 53.6444C29.6187 53.3867 30.2918 53.2557 30.971 53.2589L39.561 53.2869C40.9305 53.2869 42.244 53.831 43.2124 54.7994C44.1809 55.7678 44.725 57.0813 44.725 58.4509V90.9309C45.692 90.6439 46.934 90.3379 48.293 90.0179C49.237 89.7962 50.0783 89.262 50.6805 88.5019C51.2826 87.7418 51.6102 86.8006 51.61 85.8309V45.5409C51.61 44.1712 52.154 42.8576 53.1224 41.889C54.0908 40.9204 55.4043 40.3762 56.774 40.3759H65.381C66.7506 40.3762 68.0641 40.9204 69.0325 41.889C70.0009 42.8576 70.545 44.1712 70.545 45.5409V82.9339C70.545 82.9339 72.7 82.0619 74.799 81.1759C75.5787 80.8462 76.2441 80.2941 76.7122 79.5886C77.1803 78.8832 77.4302 78.0555 77.431 77.2089V32.6309C77.431 31.2615 77.9749 29.9481 78.9431 28.9797C79.9113 28.0113 81.2245 27.4672 82.5939 27.4669H91.201C92.5706 27.4669 93.884 28.0109 94.8525 28.9794C95.8209 29.9478 96.365 31.2613 96.365 32.6309V69.3399C103.827 63.9319 111.389 57.4279 117.39 49.6069C118.261 48.4717 118.837 47.1386 119.067 45.7267C119.297 44.3148 119.174 42.8678 118.709 41.5149C115.931 33.5227 111.516 26.1983 105.745 20.0105C99.974 13.8228 92.9749 8.90785 85.1955 5.58032C77.4161 2.2528 69.0277 0.585938 60.5671 0.686416C52.1065 0.786893 43.7601 2.6525 36.062 6.16383C28.3638 9.67517 21.4834 14.7549 15.8611 21.078C10.2388 27.401 5.99842 34.8282 3.41131 42.8842C0.824207 50.9401 -0.0526487 59.4474 0.836851 67.8617C1.72635 76.276 4.36263 84.4119 8.57696 91.7489C9.31111 93.0145 10.3912 94.0444 11.6903 94.7175C12.9894 95.3906 14.4536 95.679 15.911 95.5489C17.539 95.4059 19.566 95.2029 21.976 94.9199C23.0251 94.8008 23.9937 94.2999 24.6972 93.5126C25.4008 92.7253 25.7901 91.7067 25.791 90.6509L25.79 58.4149Z"/><path fill="currentColor" opacity="0.5" d="M25.6021 110.51C34.6744 117.11 45.3959 121.072 56.5802 121.957C67.7646 122.841 78.9757 120.615 88.9731 115.523C98.9705 110.431 107.364 102.673 113.226 93.1068C119.087 83.5405 122.188 72.539 122.185 61.3197C122.185 59.9197 122.12 58.5347 122.027 57.1577C99.808 90.2957 58.7831 105.788 25.604 110.505"/></svg>`;
+const REPO = "https://github.com/lucadonnoh/wen200m";
+
 function renderFoot() {
   if (!POOL) return;
-  const link = explorer ? `<a href="${explorer}/address/${POOL}" target="_blank" rel="noopener">${f.short(POOL)}</a>` : f.short(POOL);
-  $("foot").innerHTML = `<p>Settled from block headers. No oracle, no admin, no fees. ${link} <button class="text" data-act="copy:${POOL}">${S.notes.get("copy") === POOL ? "copied" : "copy"}</button></p>`;
+  const code = explorer ? `<a class="foot-icon" href="${explorer}/address/${POOL}#code" target="_blank" rel="noopener" title="The pool contract on Etherscan" aria-label="The pool contract on Etherscan">${ETHERSCAN_ICON}</a>` : "";
+  const repo = `<a class="foot-icon" href="${REPO}" target="_blank" rel="noopener" title="Source code on GitHub" aria-label="Source code on GitHub">${GITHUB_ICON}</a>`;
+  setHTML("foot", `<p>Settled from block headers. No oracle, no admin, no fees.</p><nav class="foot-links" aria-label="Contract and code">${code}${repo}</nav>`);
 }
 
 /** Draws the page. Each section on its own: one that fails (bad data from the chain, say) must not
