@@ -550,16 +550,7 @@ td.id { width: 9em; white-space: nowrap; }
                 radial-gradient(circle var(--notch) at 100% var(--perf, 150px), transparent 98%, #000) right / 51% 100% no-repeat;
 }
 .tk:hover { transform: translateY(-3px) rotate(-0.8deg); }
-/* A deck: the other tickets in the same window peek out from behind. */
 .tk-wrap { position: relative; isolation: isolate; }
-.tk-wrap.deck { margin: 0 8px 8px 0; }
-.tk-wrap.deck::before, .tk-wrap.deck-3::after {
-  content: ""; position: absolute; inset: 0; border-radius: 12px; pointer-events: none;
-  background: color-mix(in oklab, var(--blue), var(--paper) 45%); transform: translate(5px, 5px) rotate(1.2deg);
-}
-.tk-wrap.deck-3::after { background: color-mix(in oklab, var(--blue), var(--paper) 70%); transform: translate(10px, 9px) rotate(2.2deg); z-index: -1; }
-.tk-wrap.deck::before { z-index: 0; }
-.tk-wrap .tk { z-index: 1; }
 .tk-code { fill: var(--on-card); opacity: 0.85; flex-shrink: 0; }
 .tk-foot:not(:has(.tk-actions, .error, .note)) { flex-wrap: nowrap; }
 .tk.later { background: repeating-linear-gradient(135deg, var(--card) 0 10px, color-mix(in oklab, var(--card), var(--paper) 14%) 10px 20px); }
@@ -587,15 +578,6 @@ td.id { width: 9em; white-space: nowrap; }
 .tk-actions button.primary, .tk-foot button.primary { background: var(--on-card); color: var(--card); border-color: var(--on-card); padding: 6px 12px; white-space: nowrap; }
 .tk-foot button.secondary { padding: 5px 11px; border-color: var(--on-card); color: var(--on-card); white-space: nowrap; }
 .tk-foot .error, .tk-foot .note { flex-basis: 100%; margin: 0; color: inherit; }
-/* A deck's slots: tap one to put it under the dial. */
-.tk-slots { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-.tk-slot {
-  font: inherit; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--on-card); background: none; cursor: pointer;
-  border: 1.5px solid color-mix(in oklab, var(--on-card), transparent 45%); border-radius: 999px; padding: 3px 9px;
-}
-.tk-slot:hover, .tk-slot.on { background: var(--on-card); color: var(--card); border-color: var(--on-card); }
-.tk-slot:focus-visible { outline: 2px solid var(--on-card); outline-offset: 2px; }
-.tk-slot small { font-size: 10px; font-weight: 750; margin-left: 5px; opacity: 0.8; }
 /* A ticket you just bought stamps in. */
 .tk.fresh { animation: stamp 520ms cubic-bezier(.2, .9, .3, 1.3); }
 @keyframes stamp { from { transform: scale(1.12) rotate(-4deg); opacity: 0; } }

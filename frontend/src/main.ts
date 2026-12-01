@@ -464,7 +464,6 @@ function onTune(t: number) {
   S.form = null;
   S.pick = pick;
   pickedAt = performance.now();
-  for (const b of document.querySelectorAll<HTMLElement>(".tk-slot")) b.classList.toggle("on", typeof pick === "number" && b.dataset.slot === String(pick));
   S.errors.delete("buy");
   S.notes.delete("buy");
   renderPick();
@@ -1351,6 +1350,15 @@ function myWindows(): MyWindow[] {
   return out;
 }
 
+/** One ticket's own window: from halfway to the guess before it to halfway to the next one, of
+ *  what's left of the season. */
+function ticketWindow(g: number, list: Stake[]): MyWindow {
+  const { from, to } = stretchFor(g, list);
+  const now = nowS();
+  const end = Number(S.statics!.deadline);
+  return { first: g, last: g, count: 1, from, to, len: Math.max(0, Math.min(to ?? end, end) - Math.max(from ?? now, now)) };
+}
+
 /** With closest-guess-wins, a guess at `at` wins everything closer to it than to its neighbours. */
 function stretchFor(at: number, list: Stake[]): { from: number | null; to: number | null } {
   let prev: number | null = null;
@@ -2234,53 +2242,26 @@ function renderMine() {
   }
   const deadline = Number(S.statics.deadline);
   const ws = myWindows();
+  const stakesNow = stakes();
   const cm = chainMoment();
   const finalized = !!S.live?.finalized;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Before settling, slots that share a window are one deck; while settling, every ticket is its own card.
-  const groups: Ticket[][] = [];
-  for (const t of list) {
-    const g = Number(t.guess);
-    const w = ws.find((x) => g >= x.first && g <= x.last);
-    const last = groups.at(-1);
-    const lw = last && ws.find((x) => Number(last[0].guess) >= x.first && Number(last[0].guess) <= x.last);
-    if (!finalized && last && w && lw === w) last.push(t);
-    else groups.push([t]);
-  }
-
-  const cards = groups.map((deck) => {
-    const t = deck[0];
+  // One stub per ticket, like the paper kind: each knows only its own guess and its own window
+  // (the time closer to it than to any other guess, yours included).
+  const cards = list.map((t) => {
     const g = Number(t.guess);
     const later = g === deadline;
-    const w = ws.find((x) => g >= x.first && g <= x.last);
+    const w = ticketWindow(g, stakesNow);
     const date = new Date(g * 1000);
     const big = later ? "Not before" : date.toLocaleString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-    const lastT = Number(deck[deck.length - 1].guess);
-    // A deck's span: "17:38:23–21:54:23" within a day, "17:38:23 – Mar 22, 02:10:23" across days.
-    const span = deck.length < 2 ? "" : dayOf(lastT) === dayOf(g) ? `–${f.clock(lastT)}` : ` – ${f.day(lastT).replace(/, \d{4}$/, "")}, ${f.clock(lastT)}`;
-    const small = later ? f.day(g) : `${date.getUTCFullYear()}, ${f.clock(g)}${span} UTC`;
-    const name = deck.length > 1 ? `${deck.length} slots` : later ? `not before #${(t.id - (1n << 64n)).toString()}` : `slot ${t.id.toLocaleString("en-US")}`;
-    const inWindow = cm && w && (w.from === null || cm.ts >= w.from) && (w.to === null || cm.ts < w.to);
-    const fresh = !reduce && seenMine !== null && deck.some((x) => !seenMine!.has(x.id));
+    const small = later ? f.day(g) : `${date.getUTCFullYear()}, ${f.clock(g)} UTC`;
+    const name = later ? `not before #${(t.id - (1n << 64n)).toString()}` : `slot ${t.id.toLocaleString("en-US")}`;
+    const inWindow = cm && (w.from === null || cm.ts >= w.from) && (w.to === null || cm.ts < w.to);
+    const fresh = !reduce && seenMine !== null && !seenMine.has(t.id);
 
-    // A deck holds several slots: list them, so each one can be put under the dial (to sell it, or
-    // see its offers). The one under the dial is highlighted.
-    const here = pickedSlot();
-    const slotsRow =
-      deck.length > 1
-        ? `<div class="tk-slots" role="group" aria-label="The slots in this window">${deck
-            .map((x) => {
-              const at = Number(x.guess);
-              const when = `${dayOf(at) === dayOf(g) ? "" : `${f.day(at).replace(/, \d{4}$/, "")}, `}${f.clock(at)}`;
-              const listed = listingOf(x.id) ? `<small>listed</small>` : "";
-              return `<button type="button" class="tk-slot${here !== null && BigInt(here) === x.id ? " on" : ""}" data-slot="${x.id}" data-act="tune:${at}" aria-label="Show slot ${x.id.toLocaleString("en-US")}, ${f.esc(f.utc(at))}, on the dial">${when}${listed}</button>`;
-            })
-            .join("")}</div>`
-        : "";
     let foot: string;
-    const late = deck.length === 1 && S.late.includes(t.id);
-    if (late) {
+    if (S.late.includes(t.id)) {
       foot = `<span>bought after the 200M block</span><span class="tk-badge">late: can't win</span>`;
     } else if (finalized) {
       const dist = distance(t);
@@ -2289,17 +2270,15 @@ function renderMine() {
       const btns = canClaim(t) ? action(`claim:${t.id}`, "Claim", "Claiming…") : "";
       foot = `<span>off by <b>${dist === null ? "?" : f.duration(dist)}</b></span>${flag}${btns ? `<span class="tk-actions">${btns}</span>` : ""}${feedback(`claim:${t.id}`)}`;
     } else {
-      const bid = deck.length === 1 ? bestOfferOf(t.id) : undefined;
+      const bid = bestOfferOf(t.id);
       const accept = bid && !isMe(bid.maker) ? action(`accept:${bid.hash}`, `Accept ${f.ethNum(bid.price)} WETH`, "Accepting…") : "";
-      foot = `${slotsRow}<span class="tk-len"><small>window</small><b>${w ? f.duration(w.len) + (w.to === null ? "+" : "") : "?"}</b></span>${accept || barcode(t.id)}`;
+      foot = `<span class="tk-len"><small>window</small><b>${f.duration(w.len) + (w.to === null ? "+" : "")}</b></span>${accept || barcode(t.id)}`;
     }
-    const listed = deck.length === 1 ? listingOf(t.id) : undefined;
+    const listed = listingOf(t.id);
     const sticker = listed ? `<span class="tk-sticker"><span><small>LISTED</small>${f.ethNum(listed.price)} ETH</span></span>` : "";
-    const headRight = listed ? "" : name;
-    const stack = deck.length > 2 ? " deck deck-3" : deck.length > 1 ? " deck" : "";
-    return `<div class="tk-wrap${stack}">${sticker}<article class="tk${fresh ? " fresh" : ""}${later ? " later" : ""}">
+    return `<div class="tk-wrap">${sticker}<article class="tk${fresh ? " fresh" : ""}${later ? " later" : ""}">
       <button type="button" class="tk-face" data-act="tune:${g}" aria-label="Show ${f.esc(guessLabel(t))} on the dial">
-        <span class="tk-head"><span>Gas limit 200M</span><span>${headRight}</span></span>
+        <span class="tk-head"><span>Gas limit 200M</span><span>${listed ? "" : name}</span></span>
         <span class="tk-when"><b>${big}</b><span>${small}</span></span>
         ${inWindow ? `<span class="tk-pace">${cm!.kind === "moment" ? "it landed here" : "on pace"}</span>` : ""}
         ${ticketStrip(g, w, later)}
