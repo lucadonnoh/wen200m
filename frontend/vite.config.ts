@@ -44,10 +44,10 @@ export default defineConfig(({ command, mode }) => {
       env.VITE_CHAIN_ID && env.VITE_CHAIN_ID !== "1" && `VITE_CHAIN_ID is ${env.VITE_CHAIN_ID}, not 1`,
       !/^0x[0-9a-fA-F]{40}$/.test(env.VITE_POOL_ADDRESS ?? "") && `VITE_POOL_ADDRESS is ${env.VITE_POOL_ADDRESS || "missing"}, not an address`,
       !(Number(env.VITE_DEPLOY_BLOCK) > 0) && `VITE_DEPLOY_BLOCK is ${env.VITE_DEPLOY_BLOCK || "missing"}, not a block number`,
-      // A same-origin path only works if this site serves it (functions/rpc.ts on Cloudflare Pages).
+      // A same-origin path only works if this site serves it (worker/index.js on Cloudflare).
       ...[env.VITE_RPC_URL, env.VITE_MAINNET_RPC_URL]
         .flatMap((v) => (v ?? "").split(",").map((u) => u.trim()))
-        .filter((u) => u.startsWith("/") && !(u === "/rpc" && existsSync("functions/rpc.ts")))
+        .filter((u) => u.startsWith("/") && !(u === "/rpc" && existsSync("worker/index.js")))
         .map((u) => `${u} is a dev-server proxy path`),
     ].filter(Boolean);
     if (problems.length) throw new Error(`Not a mainnet build: ${problems.join("; ")}. Set them (e.g. in .env.production.local), or ALLOW_TEST_BUILD=1.`);

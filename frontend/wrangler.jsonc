@@ -1,10 +1,12 @@
 // The site on Cloudflare (Workers static assets): `npm run build`, then `npx wrangler deploy`.
 // public/_headers sets the response headers (no framing). Custom domains are attached on deploy.
+// worker/index.js serves /rpc (the homelab node, token in the secret RPC_TOKEN); everything else is static.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "gaslimit-fun",
   "compatibility_date": "2026-11-20",
-  "assets": { "directory": "./dist" },
+  "main": "./worker/index.js",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/rpc"] },
   "routes": [
     { "pattern": "gaslimit.fun", "custom_domain": true },
     { "pattern": "www.gaslimit.fun", "custom_domain": true }
