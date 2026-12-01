@@ -1,0 +1,33 @@
+/* The promo stage: the site's paper, ink, blue and red, its Archivo, at 1080x1080. */
+html, body { margin: 0; background: #fff; }
+#stage { position: relative; width: 1080px; height: 1080px; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--font); }
+.brand { position: absolute; left: 64px; top: 52px; display: flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 650; font-stretch: 112%; }
+.brand img, .end-brand img { width: 46px; height: 46px; border-radius: 11px; }
+#h1 { position: absolute; left: 64px; top: 128px; width: 960px; margin: 0; font-size: 62px; line-height: 1.06; font-weight: 780; font-stretch: 118%; letter-spacing: -0.025em; }
+#h1 .l1, #h1 .l2 { display: block; }
+#h1 .goal { color: transparent; -webkit-text-stroke: 2px var(--ink); }
+.captions { position: absolute; left: 64px; top: 286px; width: 960px; height: 40px; }
+.cap { position: absolute; left: 0; top: 0; margin: 0; font-size: 27px; font-weight: 560; color: var(--blue); opacity: 0; }
+.tuner { position: absolute; left: 64px; top: 352px; width: 952px; margin: 0; padding: 0; border: 0; }
+.pick { position: absolute; left: 64px; top: 640px; width: 952px; display: flex; align-items: baseline; gap: 22px; font-size: 50px; font-weight: 800; font-stretch: 118%; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pick .time { font-weight: 800; }
+.pick .slot { margin-left: auto; font-size: 22px; font-weight: 600; font-stretch: 100%; color: var(--muted); letter-spacing: 0; }
+.board { position: absolute; left: 64px; top: 760px; width: 952px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.board > div { border-top: 3px solid var(--ink); padding-top: 14px; display: flex; flex-direction: column; }
+.board small { font-size: 22px; font-weight: 600; color: var(--muted); }
+.board b { font-size: 96px; line-height: 1; font-weight: 820; font-stretch: 112%; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.board span { font-size: 24px; font-weight: 700; margin-top: 6px; }
+.pot b { transform: scale(calc(1 + 0.08 * var(--bump, 0))); transform-origin: left center; color: var(--ink); }
+.price.hot b { color: var(--red); }
+.ticket { position: absolute; left: 0; top: 0; width: 320px; padding: 22px 24px 26px; border-radius: 16px; background: var(--blue); color: var(--on-blue); opacity: 0; box-shadow: 10px 12px 0 rgba(38, 51, 245, 0.18); }
+.tk-h { display: flex; justify-content: space-between; font-size: 16px; font-weight: 650; opacity: 0.8; }
+.tk-d { margin-top: 18px; font-size: 60px; font-weight: 820; font-stretch: 125%; letter-spacing: -0.03em; line-height: 0.95; }
+.tk-t { margin-top: 10px; font-size: 19px; font-weight: 600; opacity: 0.9; }
+.mini { position: absolute; left: 0; top: 0; width: 74px; height: 46px; border-radius: 7px; background: var(--blue); opacity: 0; box-shadow: inset 0 -9px 0 rgba(255, 255, 255, 0.22); }
+.end { position: absolute; inset: 0; background: var(--paper); opacity: 0; padding: 150px 64px 0; }
+.end-lines b { display: block; font-size: 128px; line-height: 1.02; font-weight: 820; font-stretch: 122%; letter-spacing: -0.035em; }
+.end-lines b:nth-child(2) { color: transparent; -webkit-text-stroke: 3px var(--ink); }
+.end-lines b:nth-child(3) { color: var(--blue); }
+.end p { margin: 46px 0 0; font-size: 32px; line-height: 1.35; font-weight: 560; color: var(--muted); max-width: 900px; }
+.end-brand { position: absolute; left: 64px; bottom: 74px; display: flex; align-items: center; gap: 16px; font-size: 44px; font-weight: 760; font-stretch: 115%; }
+.end-brand img { width: 64px; height: 64px; border-radius: 15px; }
