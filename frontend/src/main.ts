@@ -2364,7 +2364,10 @@ function renderFoot() {
   if (!POOL) return;
   const code = explorer ? `<a class="foot-icon" href="${explorer}/address/${POOL}#code" target="_blank" rel="noopener" title="The pool contract on Etherscan" aria-label="The pool contract on Etherscan">${ETHERSCAN_ICON}</a>` : "";
   const repo = `<a class="foot-icon" href="${REPO}" target="_blank" rel="noopener" title="Source code on GitHub" aria-label="Source code on GitHub">${GITHUB_ICON}</a>`;
-  setHTML("foot", `<p>Settled from block headers. No oracle, no admin, no fees.</p><nav class="foot-links" aria-label="Contract and code">${code}${repo}</nav>`);
+  setHTML(
+    "foot",
+    `<div><p>Settled from block headers. No oracle, no admin, no fees.</p><p class="foot-risk">The contracts are not audited. A bug could mean losing your funds. Use at your own risk.</p></div><nav class="foot-links" aria-label="Contract and code">${code}${repo}</nav>`,
+  );
 }
 
 /** Draws the page. Each section on its own: one that fails (bad data from the chain, say) must not
